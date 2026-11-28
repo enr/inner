@@ -365,7 +365,7 @@ interactive = false
 [output]
 timeout_seconds = 15
 EOF
-WARN_OUT=$(inner run -p "$ROMOUNTS_WARN" --no-interactive -w "$TMPWORK" -- -c true 2>/dev/null || true)
+WARN_OUT=$(inner run -p "$ROMOUNTS_WARN" --no-interactive -w "$TMPWORK" -- -c true 2>&1 >/dev/null || true)  # warnings are on stderr
 if echo "$WARN_OUT" | grep -q "warning:.*ro.*workdir\|warning:.*workdir.*ro"; then
     pass "ro mount under workdir: warning emitted"
 else

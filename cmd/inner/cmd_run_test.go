@@ -1287,6 +1287,28 @@ func TestRunCmd_jsonNeedsDryRun(t *testing.T) {
 	}
 }
 
+// A run's stdout is the entrypoint's: inner's own warnings go to stderr, or a
+// caller capturing the sandbox output gets them mixed in.
+func TestRunCmd_warningsGoToStderr(t *testing.T) {
+	app, dir := newRunTestApp(t)
+	// Non-interactive without a timeout: inner warns before the run.
+	minimalProfile(t, dir, "p", "[entrypoint]\ncmd = \"true\"\ninteractive = false\n")
+	var stdout, stderr bytes.Buffer
+	cmd := app.newRunCmd()
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	cmd.SetArgs([]string{"-p", "p", "--no-interactive"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if !strings.Contains(stderr.String(), "no timeout is set") {
+		t.Errorf("warning missing from stderr; stderr:\n%s", stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("inner wrote to stdout during a run:\n%s", stdout.String())
+	}
+}
+
 // systemd-run needs the user bus variables, the sandbox must not get them:
 // they are added to systemd-run's environment and unset again by bwrap.
 func TestSystemdRunEnv_busVarsForSystemdRunOnly(t *testing.T) {
