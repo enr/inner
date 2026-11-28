@@ -9,6 +9,8 @@
 #      host-side paths, or relocate a hidden path
 #   C. safe-rw / capability copies never read through a symlink
 #   D. Maven still works in a host-ro sandbox when ~/.m2/settings.xml exists
+#   E. the .git of a writable workdir cannot be used to run code on the host
+#   F. project profiles and project config files need `inner trust`
 #
 # Usage:
 #   ./.sdlc/e2e-security
@@ -23,6 +25,7 @@
 #   - a work directory under $HOME/.cache (paths under /tmp are invisible inside
 #     the sandbox, which would make the hiding checks vacuous);
 #   - one planted file under ~/.config/gh (the same trick .sdlc/e2e uses);
+#   - the entries section F adds to the trust store (~/.config/inner/trusted);
 # and, only in the "escape channel" INFO probe of section A, one transient
 # systemd user unit running `touch` on a file in the work directory.
 #
@@ -63,12 +66,21 @@ WORK=$(mktemp -d "$HOME/.cache/inner-e2e-security-XXXXXX")
 # workdir bind comes after the profile mounts, so a workdir covering them would
 # shadow them and make the checks vacuous; and $WORK itself stays read-only
 # inside the sandbox, so a file appearing there was written from OUTSIDE.
+WORK_REAL=$(realpath "$WORK")
+TRUST_STORE="$HOME/.config/inner/trusted"
 WD="$WORK/wd"
 mkdir -p "$WD"
+# Run from the workdir: inner treats a profile under the CURRENT directory as a
+# project file and refuses it until `inner trust` approves it. Started from
+# $HOME, every profile under $WORK would be one.
+cd "$WD"
 PLANTED=()
 cleanup() {
     local f
+    cd /
     for f in "${PLANTED[@]:-}"; do [[ -n "$f" ]] && rm -f "$f"; done
+    # The approvals section F recorded, for files that are about to disappear.
+    [[ -f "$TRUST_STORE" ]] && sed -i "\# $WORK_REAL/#d" "$TRUST_STORE"
     rm -rf "$WORK"
     [[ -n "${SERVER_PID:-}" ]] && kill "$SERVER_PID" 2>/dev/null
     return 0
@@ -420,6 +432,72 @@ EOF
 else
     skip "mvn not installed or no ~/.m2/settings.xml on this host"
 fi
+
+# ── E. .git protection ────────────────────────────────────────────────────────
+
+section "E. .git of the writable workdir"
+
+# The sandbox never runs what it plants in .git — the user does, on the host,
+# with the next `git status`. Every file that makes git run code must stay
+# read-only; the rest of .git stays writable so commits still work.
+if have git; then
+    git init -q "$WD"
+    git -C "$WD" -c user.name=inner-e2e -c user.email=inner-e2e@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m init
+
+    out=$(in_sandbox "$HOSTRO" "cd '$WD'
+        { echo 'touch /tmp/pwned' > .git/hooks/pre-commit; } 2>/dev/null && echo hook=WROTE || echo hook=REFUSED
+        git config core.fsmonitor 'touch /tmp/pwned' 2>/dev/null && echo config=WROTE || echo config=REFUSED
+        git -c user.name=e -c user.email=e@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m from-sandbox 2>/dev/null && echo commit=OK || echo commit=FAILED")
+    [[ "$out" == *hook=REFUSED* && ! -e "$WD/.git/hooks/pre-commit" ]] && pass "git protected: .git/hooks cannot be written" \
+        || fail "git protected: the sandbox planted a hook ($(grep hook= <<<"$out"))"
+    [[ "$out" == *config=REFUSED* && -z "$(git -C "$WD" config --get core.fsmonitor)" ]] && pass "git protected: .git/config cannot be written (core.fsmonitor)" \
+        || fail "git protected: the sandbox changed .git/config ($(grep config= <<<"$out"))"
+    [[ "$out" == *commit=OK* && "$(git -C "$WD" log -1 --format=%s)" == from-sandbox ]] && pass "git protected: committing from the sandbox still works" \
+        || fail "git protected: commit failed inside the sandbox ($(grep commit= <<<"$out"))"
+
+    GITRO="$WORK/git-ro.toml"
+    profile "$GITRO" 'git_dir = "ro"'
+    out=$(in_sandbox "$GITRO" "cd '$WD'; touch .git/inner-e2e-probe 2>/dev/null && echo git=WROTE || echo git=REFUSED")
+    [[ "$out" == *git=REFUSED* && ! -e "$WD/.git/inner-e2e-probe" ]] && pass "git ro: .git is read-only as a whole" \
+        || fail "git ro: the sandbox wrote into .git ($(grep git= <<<"$out"))"
+    rm -rf "$WD/.git"
+else
+    skip "git not installed: .git protection checks skipped"
+fi
+
+# ── F. Project trust ──────────────────────────────────────────────────────────
+
+section "F. Project files need inner trust"
+
+# The workdir is what a sandbox writes: a profile or config file there is only
+# honored once the user approved its exact content, and any change — by the
+# sandbox or anyone — withdraws the approval. The script runs from $WD, so a
+# file there is a project file.
+PROJ="$WD/project-profile.toml"
+cp "$HOSTRO" "$PROJ"
+out=$(in_sandbox "$PROJ" "echo RAN")
+[[ "$out" == *"not trusted"* && "$out" != *RAN* ]] && pass "trust: an unapproved project profile is refused" \
+    || fail "trust: an unapproved project profile ran ($(tail -1 <<<"$out"))"
+
+if inner trust "$PROJ" >/dev/null 2>&1; then
+    out=$(in_sandbox "$PROJ" "echo RAN; echo '# changed from the sandbox' >> '$PROJ'")
+    [[ "$out" == *RAN* ]] && pass "trust: an approved project profile runs" \
+        || fail "trust: an approved project profile was refused ($(tail -1 <<<"$out"))"
+    out=$(in_sandbox "$PROJ" "echo RAN")
+    [[ "$out" == *"not trusted"* && "$out" != *RAN* ]] && pass "trust: a profile the sandbox modified loses its approval" \
+        || fail "trust: a profile rewritten by the sandbox still ran ($(tail -1 <<<"$out"))"
+else
+    fail "trust: inner trust $PROJ failed"
+fi
+rm -f "$PROJ"
+
+# A project config file can change the next sandbox too (its default_profile):
+# a run refuses it rather than silently skipping it.
+printf 'default_profile = "shell"\n' > "$WD/inner.toml"
+out=$(in_sandbox "$HOSTRO" "echo RAN")
+[[ "$out" == *"project config"*"not trusted"* && "$out" != *RAN* ]] && pass "trust: an unapproved inner.toml in the workdir stops the run" \
+    || fail "trust: the run went ahead with an unapproved inner.toml ($(tail -1 <<<"$out"))"
+rm -f "$WD/inner.toml"
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 
