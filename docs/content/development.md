@@ -75,7 +75,13 @@ Other checks:
 | `./.sdlc/lint` | `gofmt` check, `go vet`, and `staticcheck` when installed |
 | `./.sdlc/fmt` | `gofmt -w` on every Go file |
 | `./.sdlc/e2e` | end-to-end tests against a real `bwrap`; needs `inner` on `PATH` |
-| `./.sdlc/e2e-security` | end-to-end checks of the security fixes a unit test cannot prove (session bus, remote profiles, symlinks, Maven); run as your normal user in a desktop session, outside any sandbox |
+| `./.sdlc/e2e-security` | end-to-end checks of the security fixes a unit test cannot prove (session bus, remote profiles, symlinks, Maven, `.git` protection, project trust); run as your normal user, outside any sandbox — a desktop session enables more checks |
+
+CI runs both end-to-end suites on every push (the `e2e` job in
+`.github/workflows/ci.yml`): it installs `bubblewrap`, lifts the AppArmor
+restriction on unprivileged user namespaces, and starts a systemd user session
+so the runner looks like a desktop. Checks the runner cannot perform are
+reported as `[SKIP]` with the reason.
 
 Run tests for a single package directly:
 

@@ -48,19 +48,29 @@ bwrap_line() {
 
 # ── Setup: temporary profiles ─────────────────────────────────────────────────
 # Profiles are written to a temp dir and passed by file path to inner run -p.
-# No pollution of ~/.inner/profiles — the temp dir is the only thing to clean up.
+# No pollution of ~/.inner/profiles — the temp dirs are the only thing to clean up.
+#
+# The profiles live in their own directory, apart from $TMPWORK (the sandbox
+# workdir in most tests): a profile under the working directory is a project
+# file, which inner refuses until `inner trust` approves it. "Under the working
+# directory" means under the current directory, whatever -w says: so the script
+# also moves into $TMPWORK, away from wherever it was started (the repository,
+# say, whose own project files would be refused the same way).
 
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TMPWORK=$(mktemp -d)
-trap 'rm -rf "$TMPWORK"' EXIT
+PROFDIR=$(mktemp -d)
+trap 'cd / && rm -rf "$TMPWORK" "$PROFDIR"' EXIT
+cd "$TMPWORK"
 
-NONET="$TMPWORK/nonet.toml"
-NET="$TMPWORK/net.toml"
-GIT_PROF="$TMPWORK/git.toml"
-CLAUDE="$TMPWORK/claude.toml"
-INTERACTIVE="$TMPWORK/interactive.toml"  # interactive=true, for dry-run only
-MOUNTS="$TMPWORK/mounts.toml"            # declared rw mount, for dry-run only
-ROMOUNTS="$TMPWORK/romounts.toml"        # declared ro mount, for dry-run and runtime
-CHILD="$TMPWORK/child.toml"              # extends $NONET, for profile show --resolved
+NONET="$PROFDIR/nonet.toml"
+NET="$PROFDIR/net.toml"
+GIT_PROF="$PROFDIR/git.toml"
+CLAUDE="$PROFDIR/claude.toml"
+INTERACTIVE="$PROFDIR/interactive.toml"  # interactive=true, for dry-run only
+MOUNTS="$PROFDIR/mounts.toml"            # declared rw mount, for dry-run only
+ROMOUNTS="$PROFDIR/romounts.toml"        # declared ro mount, for dry-run and runtime
+CHILD="$PROFDIR/child.toml"              # extends $NONET, for profile show --resolved
 
 cat > "$NONET" <<'EOF'
 schema_version = "1"
@@ -299,7 +309,7 @@ fi
 RODIR=$(mktemp -d)
 ROFILE="$RODIR/ro-target.txt"
 echo "readonly-content" > "$ROFILE"
-ROMOUNTS_RT="$TMPWORK/romounts-rt.toml"
+ROMOUNTS_RT="$PROFDIR/romounts-rt.toml"
 cat > "$ROMOUNTS_RT" <<EOF
 schema_version = "1"
 name           = "inner-e2e-romounts-rt"
@@ -333,7 +343,7 @@ rm -rf "$RODIR"
 ROSUBDIR="$TMPWORK/ro-subdir-$$"
 mkdir -p "$ROSUBDIR"
 echo "readonly-content" > "$ROSUBDIR/ro-target.txt"
-ROMOUNTS_WARN="$TMPWORK/romounts-warn.toml"
+ROMOUNTS_WARN="$PROFDIR/romounts-warn.toml"
 cat > "$ROMOUNTS_WARN" <<EOF
 schema_version = "1"
 name           = "inner-e2e-romounts-warn"
@@ -355,7 +365,7 @@ interactive = false
 [output]
 timeout_seconds = 15
 EOF
-WARN_OUT=$(inner run -p "$ROMOUNTS_WARN" --no-interactive -w "$TMPWORK" -- -c true 2>/dev/null || true)
+WARN_OUT=$(inner run -p "$ROMOUNTS_WARN" --no-interactive -w "$TMPWORK" -- -c true 2>&1 >/dev/null || true)  # warnings are on stderr
 if echo "$WARN_OUT" | grep -q "warning:.*ro.*workdir\|warning:.*workdir.*ro"; then
     pass "ro mount under workdir: warning emitted"
 else
@@ -397,9 +407,9 @@ fi
 
 section "Network: allowlist mode"
 
-ALLOWLIST="$TMPWORK/allowlist.toml"
-ALLOWLIST_LOCAL="$TMPWORK/allowlist-local.toml"
-ALLOWLIST_DENY="$TMPWORK/allowlist-deny.toml"
+ALLOWLIST="$PROFDIR/allowlist.toml"
+ALLOWLIST_LOCAL="$PROFDIR/allowlist-local.toml"
+ALLOWLIST_DENY="$PROFDIR/allowlist-deny.toml"
 
 cat > "$ALLOWLIST" <<'EOF'
 schema_version = "1"
@@ -553,7 +563,7 @@ fi
 # With several layers feeding the list, the dry-run has to say which one
 # contributed each entry, or "why is this domain open?" has no answer.
 if [[ -d "$HOME/.claude" ]]; then
-    CAP_ALLOW="$TMPWORK/allowlist-cap.toml"
+    CAP_ALLOW="$PROFDIR/allowlist-cap.toml"
     cat > "$CAP_ALLOW" <<'EOF'
 schema_version = "1"
 name         = "inner-e2e-allowlist-cap"
@@ -736,7 +746,7 @@ else
     fail "profile show --explain: no capability explanation in output"
 fi
 
-if inner profile show "$TMPWORK/does-not-exist.toml" >/dev/null 2>&1; then
+if inner profile show "$PROFDIR/does-not-exist.toml" >/dev/null 2>&1; then
     fail "profile show: nonexistent profile should exit non-zero"
 else
     pass "profile show: nonexistent profile correctly exits non-zero"
@@ -818,7 +828,7 @@ else
 fi
 
 # Escape hatch: pid_namespace = false drops --unshare-pid.
-NOPIDNS="$TMPWORK/nopidns.toml"
+NOPIDNS="$PROFDIR/nopidns.toml"
 cat > "$NOPIDNS" <<'EOF'
 schema_version = "1"
 name = "inner-e2e-nopidns"
@@ -847,8 +857,8 @@ fi
 
 section "Process isolation: runtime"
 
-PIDNS_ON="$TMPWORK/pidns-on.toml"
-PIDNS_OFF="$TMPWORK/pidns-off.toml"
+PIDNS_ON="$PROFDIR/pidns-on.toml"
+PIDNS_OFF="$PROFDIR/pidns-off.toml"
 
 cat > "$PIDNS_ON" <<'EOF'
 schema_version = "1"
@@ -963,11 +973,14 @@ fi
 
 section "Dry-run: environment"
 
+# The profile environment is handed to bwrap as its own environment, never as
+# --setenv flags: a command line is readable by every local user. The runtime
+# side (no host variable leaks) is checked in "Environment variables".
 LINE=$(bwrap_line "$NONET")
-if echo "$LINE" | grep -q -- "--clearenv"; then
-    pass "clearenv profile: --clearenv present in bwrap command"
+if [[ -n "$LINE" ]] && ! echo "$LINE" | grep -qE -- "--setenv (HOME|USER|PATH|SHELL|TERM|LANG) "; then
+    pass "clearenv profile: profile variables are not on the bwrap command line"
 else
-    fail "clearenv profile: --clearenv missing from bwrap command"
+    fail "clearenv profile: profile variables passed with --setenv, or no bwrap command (got '${LINE:0:200}')"
 fi
 
 section "Dry-run: sensitive resource hiding"
@@ -1083,7 +1096,6 @@ fi
 
 section "inner verify — default profiles"
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROFILES_DIR="$SCRIPT_DIR/../internal/setup/profiles"
 CONTRIB_DIR="$SCRIPT_DIR/../contrib/profiles"
 PODMAN_SOCK="/run/user/$(id -u)/podman/podman.sock"
@@ -1174,7 +1186,7 @@ cleanup_planted() {
     done
     return 0
 }
-trap 'rm -rf "$TMPWORK"; cleanup_planted' EXIT
+trap 'cd / && rm -rf "$TMPWORK" "$PROFDIR"; cleanup_planted' EXIT
 
 # read_in_sandbox: cat a host path inside the sandbox; prints the content or
 # "UNREADABLE". Runs from $TMPWORK so the workdir bind never re-exposes $HOME.
@@ -1193,7 +1205,7 @@ planted_secret_tests() {
     plant "$unlisted"        || { fail "planted secrets: cannot create $unlisted"; return; }
     plant "$allowed_dir/tool.txt" || { fail "planted secrets: cannot create $allowed_dir"; return; }
 
-    local isolated="$TMPWORK/isolated.toml"
+    local isolated="$PROFDIR/isolated.toml"
     cat > "$isolated" <<'EOF'
 schema_version = "1"
 name           = "inner-e2e-isolated"
@@ -1215,7 +1227,7 @@ interactive = false
 timeout_seconds = 15
 EOF
 
-    local isolated_allow="$TMPWORK/isolated-allow.toml"
+    local isolated_allow="$PROFDIR/isolated-allow.toml"
     cat > "$isolated_allow" <<EOF
 schema_version = "1"
 name           = "inner-e2e-isolated-allow"
@@ -1237,7 +1249,7 @@ interactive = false
 timeout_seconds = 15
 EOF
 
-    local gh_allowed="$TMPWORK/gh-allowed.toml"
+    local gh_allowed="$PROFDIR/gh-allowed.toml"
     cat > "$gh_allowed" <<'EOF'
 schema_version = "1"
 name           = "inner-e2e-gh-allowed"

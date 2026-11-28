@@ -1294,12 +1294,18 @@ Flags override the loaded profile. Extra arguments after -- are appended
 to the entrypoint command.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()
-			if asJSON {
+			switch {
+			case asJSON:
 				if !flags.dryRun {
 					return fmt.Errorf("--json needs --dry-run: a run's own output is the entrypoint's (its record is in 'inner log RUN_ID --json')")
 				}
 				// Only the JSON goes to stdout; warnings go to stderr.
 				flags.jsonOut, out = out, cmd.ErrOrStderr()
+			case !flags.dryRun:
+				// A run's stdout is the entrypoint's: inner's own warnings
+				// and notices go to stderr, or they would end up mixed into
+				// what a caller captures or pipes from the sandbox.
+				out = cmd.ErrOrStderr()
 			}
 			return a.runSandbox(out, flags, args)
 		},

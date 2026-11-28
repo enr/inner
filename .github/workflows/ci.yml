@@ -15,3 +15,58 @@ jobs:
 
       - name: Run CI
         run: .sdlc/ci
+
+  # The unit tests check the bwrap arguments inner builds, not what the sandbox
+  # actually sees. These suites run a real inner in a real bwrap, so an
+  # isolation regression (mounts, denylist, .git protection, project trust,
+  # remote profiles, proxy) turns CI red. A check the runner cannot perform is
+  # reported as [SKIP] with its reason.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Install bubblewrap
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap dbus-user-session xdg-dbus-proxy
+
+      # Recent Ubuntu images let AppArmor refuse unprivileged user namespaces,
+      # which bwrap needs.
+      - name: Allow unprivileged user namespaces
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          bwrap --ro-bind / / --dev /dev --proc /proc --unshare-user --unshare-pid true
+
+      # A systemd user session, as on a desktop: inner applies resource limits
+      # through `systemd-run --user` (without a session it warns on every run),
+      # and the session-bus checks of e2e-security need a real bus to hide.
+      - name: Start a systemd user session
+        run: |
+          uid=$(id -u)
+          sudo loginctl enable-linger "$USER"
+          for _ in $(seq 30); do
+            [ -S "/run/user/$uid/bus" ] && break
+            sleep 1
+          done
+          test -S "/run/user/$uid/bus"
+          echo "XDG_RUNTIME_DIR=/run/user/$uid" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" >> "$GITHUB_ENV"
+
+      - name: Build inner
+        run: |
+          .sdlc/build
+          echo "$PWD/bin" >> "$GITHUB_PATH"
+
+      - name: e2e
+        run: .sdlc/e2e
+
+      - name: e2e-security
+        if: ${{ !cancelled() }}
+        run: .sdlc/e2e-security
