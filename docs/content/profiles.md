@@ -794,6 +794,11 @@ Cases that cannot be protected — a `.git`, `hooks` or `config` that is a
 symbolic link, a missing include target inside the workdir — are reported as
 warnings when the run starts.
 
+A `.git` file whose `gitdir:` target does not exist (a stray submodule pointer
+shipped inside a Python wheel in `site-packages`, a worktree whose gitdir was
+deleted) is not a repository: it is skipped with a warning. The `.git` file
+itself is still bound read-only, and nothing is created at the missing target.
+
 A profile downloaded from a URL cannot select `"rw"`: it is hardened to
 `"protected"` (see [`inner run` from a URL](commands.md#profiles-downloaded-from-a-url)).
 

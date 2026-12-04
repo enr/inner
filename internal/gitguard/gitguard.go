@@ -292,6 +292,20 @@ func (p *planner) gitFile(dotgit, root string) {
 		}
 		return
 	}
+	// A dangling pointer (a stray submodule ".git" file shipped inside a
+	// Python wheel, a worktree whose gitdir was deleted) is not a repository:
+	// git refuses to run there. Nothing behind it can be protected, and
+	// creating placeholders would plant a fake .git/modules tree in the
+	// user's directory — or fail outright when the parents are missing. The
+	// file itself stays read-only, so it cannot be redirected; the sandbox
+	// can still create a gitdir at the target, the same residual risk as
+	// creating a brand-new repository (see the package documentation).
+	if fi, err := os.Stat(gitdir); err != nil || !fi.IsDir() {
+		if p.mode != ModeRW {
+			p.warn("skipping %s: gitdir %s does not exist or is not a directory", dotgit, gitdir)
+		}
+		return
+	}
 	common := commonDirOf(gitdir)
 
 	if p.mode == ModeRO {

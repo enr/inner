@@ -600,3 +600,44 @@ func TestBuild_noScanMountIsNotSearched(t *testing.T) {
 		t.Errorf("a hooksPath pointing into a NoScan mount is still writable and must be protected: %v", roSrcs(plan))
 	}
 }
+
+// A ".git" file whose gitdir does not exist (a stray submodule pointer shipped
+// inside a Python wheel) is skipped with a warning: the file stays read-only,
+// and no placeholder is planted under the missing gitdir (issue #21).
+func TestBuild_danglingGitFileIsSkipped(t *testing.T) {
+	isolateHostConfig(t)
+	for _, mode := range []string{ModeProtected, ModeRO, ModeRW} {
+		t.Run(mode, func(t *testing.T) {
+			root := t.TempDir()
+			dotgit := filepath.Join(root, "site-packages", "pkg", "sdk-core", ".git")
+			write(t, dotgit, "gitdir: ../../.git/modules/sdk-core\n")
+
+			plan := Build(mode, []Mount{{Src: root, Dest: root}})
+
+			if len(plan.Placeholders) != 0 || len(plan.Writable) != 0 {
+				t.Errorf("dangling gitdir must plan nothing: placeholders %v, writable %v", plan.Placeholders, plan.Writable)
+			}
+			ro := roSrcs(plan)
+			if mode == ModeRW {
+				if len(ro) != 0 || len(plan.Warnings) != 0 {
+					t.Errorf("rw mode: ReadOnly = %v, Warnings = %v, want none", ro, plan.Warnings)
+				}
+				return
+			}
+			if !slices.Equal(ro, []string{dotgit}) {
+				t.Errorf("ReadOnly = %v, want only the .git file", ro)
+			}
+			if len(plan.Warnings) != 1 || !strings.Contains(plan.Warnings[0], "skipping "+dotgit) {
+				t.Errorf("Warnings = %v, want one skipping %s", plan.Warnings, dotgit)
+			}
+			cleanup, err := Materialize(plan)
+			if err != nil {
+				t.Fatalf("Materialize: %v", err)
+			}
+			cleanup()
+			if _, err := os.Stat(filepath.Join(root, "site-packages", "pkg", ".git")); !os.IsNotExist(err) {
+				t.Errorf("no .git tree may be created at the dangling target: %v", err)
+			}
+		})
+	}
+}
