@@ -6,9 +6,11 @@ import (
 	"testing"
 
 	"github.com/enr/inner/internal/config"
+	"github.com/enr/inner/internal/testutil"
 )
 
 func TestValidate_mountExists(t *testing.T) {
+	t.Parallel()
 	src := t.TempDir()
 	dest := t.TempDir()
 	p := &config.Profile{
@@ -25,6 +27,7 @@ func TestValidate_mountExists(t *testing.T) {
 }
 
 func TestValidate_mountMissing(t *testing.T) {
+	t.Parallel()
 	dest := t.TempDir()
 	p := &config.Profile{
 		Mounts: map[string]config.MountEntry{
@@ -40,6 +43,7 @@ func TestValidate_mountMissing(t *testing.T) {
 }
 
 func TestValidate_mountInvalidMode(t *testing.T) {
+	t.Parallel()
 	src := t.TempDir()
 	dest := t.TempDir()
 	p := &config.Profile{
@@ -56,6 +60,7 @@ func TestValidate_mountInvalidMode(t *testing.T) {
 }
 
 func TestValidate_entrypointNotInPath(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Entrypoint: config.EntrypointConfig{
 			Cmd:         "definitely-not-a-real-binary-xyzzy",
@@ -79,6 +84,7 @@ func TestValidate_entrypointNotInPath(t *testing.T) {
 }
 
 func TestValidate_entrypointInPath(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Entrypoint: config.EntrypointConfig{
 			Cmd:         "sh",
@@ -93,6 +99,7 @@ func TestValidate_entrypointInPath(t *testing.T) {
 }
 
 func TestValidate_nonInteractiveNoTimeout(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Entrypoint: config.EntrypointConfig{
 			Cmd:         "sh",
@@ -116,6 +123,7 @@ func TestValidate_nonInteractiveNoTimeout(t *testing.T) {
 }
 
 func TestValidate_nonInteractiveWithTimeout(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Entrypoint: config.EntrypointConfig{
 			Cmd:         "sh",
@@ -141,6 +149,7 @@ func TestValidate_nonInteractiveWithTimeout(t *testing.T) {
 }
 
 func TestResult_hasErrors(t *testing.T) {
+	t.Parallel()
 	r := Result{}
 	if r.HasErrors() {
 		t.Error("empty result should have no errors")
@@ -156,6 +165,7 @@ func TestResult_hasErrors(t *testing.T) {
 }
 
 func TestValidate_noMountsSectionOk(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Entrypoint: config.EntrypointConfig{Interactive: true},
 	}
@@ -166,6 +176,7 @@ func TestValidate_noMountsSectionOk(t *testing.T) {
 }
 
 func TestValidate_unknownAllowKey_isWarning(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Sandbox:    config.SandboxConfig{Allow: []string{"ssh-keys", "not-a-real-key"}},
 		Entrypoint: config.EntrypointConfig{Interactive: true},
@@ -186,6 +197,7 @@ func TestValidate_unknownAllowKey_isWarning(t *testing.T) {
 }
 
 func TestValidate_knownAllowKeys_noIssues(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Sandbox:    config.SandboxConfig{Allow: config.ValidAllowKeys},
 		Entrypoint: config.EntrypointConfig{Interactive: true},
@@ -203,6 +215,7 @@ func TestValidate_knownAllowKeys_noIssues(t *testing.T) {
 }
 
 func TestValidate_workdirTokenExpanded(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	dest := t.TempDir()
 	p := &config.Profile{
@@ -224,10 +237,7 @@ func TestValidate_workdirTokenExpanded(t *testing.T) {
 }
 
 func TestValidate_tildeMountExpanded(t *testing.T) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Skip("cannot determine home dir")
-	}
+	home := testutil.TempHome(t)
 	dest := t.TempDir()
 	p := &config.Profile{
 		Mounts: map[string]config.MountEntry{
@@ -243,6 +253,7 @@ func TestValidate_tildeMountExpanded(t *testing.T) {
 }
 
 func TestValidate_destMissing(t *testing.T) {
+	t.Parallel()
 	src := t.TempDir()
 	p := &config.Profile{
 		Mounts: map[string]config.MountEntry{
@@ -266,6 +277,7 @@ func TestValidate_destMissing(t *testing.T) {
 }
 
 func TestValidate_destWorkspacesPathTokenSkipped(t *testing.T) {
+	t.Parallel()
 	src := t.TempDir()
 	p := &config.Profile{
 		Mounts: map[string]config.MountEntry{
@@ -280,6 +292,7 @@ func TestValidate_destWorkspacesPathTokenSkipped(t *testing.T) {
 }
 
 func TestValidate_tmpfsDestExists(t *testing.T) {
+	t.Parallel()
 	dest := t.TempDir()
 	p := &config.Profile{
 		Mounts: map[string]config.MountEntry{
@@ -294,6 +307,7 @@ func TestValidate_tmpfsDestExists(t *testing.T) {
 }
 
 func TestValidate_tmpfsDestMissing(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Mounts: map[string]config.MountEntry{
 			"/nonexistent/tmpfs/dest": {Dest: "/nonexistent/tmpfs/dest", Mode: "tmpfs"},
@@ -309,6 +323,7 @@ func TestValidate_tmpfsDestMissing(t *testing.T) {
 // ── safe-rw mode (Step 2) ─────────────────────────────────────────────────────
 
 func TestValidate_safeRwMode_valid(t *testing.T) {
+	t.Parallel()
 	src := t.TempDir()
 	dest := t.TempDir()
 	p := &config.Profile{
@@ -326,6 +341,7 @@ func TestValidate_safeRwMode_valid(t *testing.T) {
 }
 
 func TestValidate_safeRwMode_srcMissing_returnsError(t *testing.T) {
+	t.Parallel()
 	dest := t.TempDir()
 	p := &config.Profile{
 		Mounts: map[string]config.MountEntry{
@@ -342,6 +358,7 @@ func TestValidate_safeRwMode_srcMissing_returnsError(t *testing.T) {
 // ── capability validation (Step 1g) ──────────────────────────────────────────
 
 func TestValidate_unknownCapability_returnsError(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Capabilities: []string{"not-a-real-capability"},
 		Entrypoint:   config.EntrypointConfig{Interactive: true},
@@ -421,6 +438,7 @@ func TestValidate_capabilityConflictsWithExplicitMount_returnsError(t *testing.T
 // ── nested-user-ns capability warnings ───────────────────────────────────────
 
 func TestValidate_nestedUserNs_warnsAboutCaps(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Sandbox:    config.SandboxConfig{Allow: []string{"nested-user-ns"}},
 		Entrypoint: config.EntrypointConfig{Interactive: true},
@@ -441,6 +459,7 @@ func TestValidate_nestedUserNs_warnsAboutCaps(t *testing.T) {
 }
 
 func TestValidate_nestedUserNs_withNetwork_warnsAboutCombination(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Sandbox: config.SandboxConfig{
 			Allow:   []string{"nested-user-ns"},
@@ -483,6 +502,7 @@ func TestValidate_knownCapability_dirExists_noIssues(t *testing.T) {
 }
 
 func TestValidate_envSetUndefinedHostVar_warns(t *testing.T) {
+	t.Parallel()
 	os.Unsetenv("INNER_TEST_VALIDATOR_UNDEF")
 	p := &config.Profile{
 		Env: config.EnvConfig{
@@ -510,8 +530,8 @@ func TestValidate_envSetUndefinedHostVar_warns(t *testing.T) {
 
 func TestValidate_envSetDefinedHostVar_noWarning(t *testing.T) {
 	// Use a path that actually exists so this test only exercises the
-	// "undefined host variable" check (T3), not the "path does not exist"
-	// check (T5) — those are covered by their own dedicated tests.
+	// "undefined host variable" check, not the "path does not exist" check,
+	// which has its own dedicated tests.
 	t.Setenv("INNER_TEST_VALIDATOR_DEFINED", t.TempDir())
 	p := &config.Profile{
 		Env: config.EnvConfig{
@@ -529,6 +549,7 @@ func TestValidate_envSetDefinedHostVar_noWarning(t *testing.T) {
 }
 
 func TestValidate_pathPrepend_missingDir_warns(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Env: config.EnvConfig{
 			PathPrepend: []string{"/nonexistent/jdk-99/bin"},
@@ -552,6 +573,7 @@ func TestValidate_pathPrepend_missingDir_warns(t *testing.T) {
 }
 
 func TestValidate_pathPrepend_existingDir_noIssue(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := &config.Profile{
 		Env: config.EnvConfig{
@@ -569,6 +591,7 @@ func TestValidate_pathPrepend_existingDir_noIssue(t *testing.T) {
 }
 
 func TestValidate_pathPrepend_emptyEntry_isError(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Env: config.EnvConfig{
 			PathPrepend: []string{""},
@@ -583,6 +606,7 @@ func TestValidate_pathPrepend_emptyEntry_isError(t *testing.T) {
 }
 
 func TestValidate_envSetPath_missingAbsolutePath_warns(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Env: config.EnvConfig{
 			Set: map[string]string{"JAVA_HOME": "/opt/jdk/jdk-99"},
@@ -606,6 +630,7 @@ func TestValidate_envSetPath_missingAbsolutePath_warns(t *testing.T) {
 }
 
 func TestValidate_envSetPath_existingAbsolutePath_noWarning(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	p := &config.Profile{
 		Env: config.EnvConfig{
@@ -623,6 +648,7 @@ func TestValidate_envSetPath_existingAbsolutePath_noWarning(t *testing.T) {
 }
 
 func TestValidate_envSetPath_unixSocketURL_noWarning(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Env: config.EnvConfig{
 			Set: map[string]string{"DOCKER_HOST": "unix:///run/user/1000/podman/podman.sock"},
@@ -639,6 +665,7 @@ func TestValidate_envSetPath_unixSocketURL_noWarning(t *testing.T) {
 }
 
 func TestValidate_envSetPath_pathLikeValue_noWarning(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Env: config.EnvConfig{
 			Set: map[string]string{"MY_PATH": "/nonexistent/a:/nonexistent/b"},
@@ -655,6 +682,7 @@ func TestValidate_envSetPath_pathLikeValue_noWarning(t *testing.T) {
 }
 
 func TestValidate_envSetPath_matchesMountDest_noWarning(t *testing.T) {
+	t.Parallel()
 	src := t.TempDir()
 	p := &config.Profile{
 		Mounts: map[string]config.MountEntry{
@@ -675,6 +703,7 @@ func TestValidate_envSetPath_matchesMountDest_noWarning(t *testing.T) {
 }
 
 func TestValidate_envSetPath_workspacesPathToken_skipped(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Env: config.EnvConfig{
 			Set: map[string]string{"APP_HOME": "${workspaces_path}/app"},
@@ -703,6 +732,7 @@ func hasIssue(r *Result, level Level, substr string) bool {
 }
 
 func TestValidate_cgroupManager_invalidValueIsError(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Sandbox:    config.SandboxConfig{Allow: []string{"nested-user-ns"}, CgroupManager: "kubelet"},
 		Entrypoint: config.EntrypointConfig{Interactive: true},
@@ -717,6 +747,7 @@ func TestValidate_cgroupManager_invalidValueIsError(t *testing.T) {
 }
 
 func TestValidate_cgroupManager_withoutNestedUserNs_warns(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Sandbox:    config.SandboxConfig{CgroupManager: "cgroupfs"},
 		Entrypoint: config.EntrypointConfig{Interactive: true},
@@ -731,6 +762,7 @@ func TestValidate_cgroupManager_withoutNestedUserNs_warns(t *testing.T) {
 }
 
 func TestValidate_cgroupManager_systemd_warnsAboutScopeFailure(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Sandbox:    config.SandboxConfig{Allow: []string{"nested-user-ns"}, CgroupManager: "systemd"},
 		Entrypoint: config.EntrypointConfig{Interactive: true},
@@ -745,6 +777,7 @@ func TestValidate_cgroupManager_systemd_warnsAboutScopeFailure(t *testing.T) {
 }
 
 func TestValidate_gitScanOnReadOnlyMount_warns(t *testing.T) {
+	t.Parallel()
 	src := t.TempDir()
 	off := false
 	p := &config.Profile{
@@ -773,6 +806,7 @@ func TestValidate_gitScanOnReadOnlyMount_warns(t *testing.T) {
 }
 
 func TestValidate_gitOverrideKeys(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Entrypoint: config.EntrypointConfig{Interactive: true},
 		Git: &config.GitConfig{Overrides: map[string]string{

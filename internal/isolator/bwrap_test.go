@@ -14,6 +14,7 @@ import (
 	"github.com/enr/inner/internal/gitguard"
 	"github.com/enr/inner/internal/netproxy"
 	"github.com/enr/inner/internal/runtime"
+	"github.com/enr/inner/internal/testutil"
 )
 
 // testIsolator creates a BwrapIsolator without requiring bwrap on the host.
@@ -61,46 +62,15 @@ func hasFlag(args []string, flag string) bool {
 	return slices.Contains(args, flag)
 }
 
-// lastIndexOfSeq returns the index of the last occurrence of the subsequence
-// needle in args, or -1 if absent.
-func lastIndexOfSeq(args []string, needle ...string) int {
-	for i := len(args) - len(needle); i >= 0; i-- {
-		if slices.Equal(args[i:i+len(needle)], needle) {
-			return i
-		}
-	}
-	return -1
-}
-
-// hasSeq reports whether the subsequence needle appears in args.
-func hasSeq(args []string, needle ...string) bool {
-	for i := 0; i <= len(args)-len(needle); i++ {
-		if slices.Equal(args[i:i+len(needle)], needle) {
-			return true
-		}
-	}
-	return false
-}
-
 // separatorIndex returns the index of "--" in args, or -1.
 func separatorIndex(args []string) int {
 	return slices.Index(args, "--")
 }
 
-// indexSeq returns the starting index of the first occurrence of needle in
-// args, or -1 if not found.
-func indexSeq(args []string, needle ...string) int {
-	for i := 0; i <= len(args)-len(needle); i++ {
-		if slices.Equal(args[i:i+len(needle)], needle) {
-			return i
-		}
-	}
-	return -1
-}
-
 // ── Base flags ────────────────────────────────────────────────────────────────
 
 func TestBuild_baseFlags(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 
 	args := cmdArgs(t, iso, config.RunConfig{
@@ -115,7 +85,7 @@ func TestBuild_baseFlags(t *testing.T) {
 		{"--tmpfs", "/tmp"},
 		{"--die-with-parent"},
 	} {
-		if !hasSeq(args, seq...) {
+		if !testutil.HasSeq(args, seq...) {
 			t.Errorf("expected %v in args %v", seq, args)
 		}
 	}
@@ -125,6 +95,7 @@ func TestBuild_baseFlags(t *testing.T) {
 // path is a symlink to pts/ptmx, which bwrap >= 0.11 refuses to mount over
 // ("Can't mount on symlink destination /dev/ptmx").
 func TestBuild_neverBindsDevPtmx(t *testing.T) {
+	t.Parallel()
 	for _, usable := range []bool{true, false} {
 		iso := testIsolator(runtime.RuntimeInfo{})
 		iso.ptmxUsableFn = func() bool { return usable }
@@ -133,7 +104,7 @@ func TestBuild_neverBindsDevPtmx(t *testing.T) {
 			Entrypoint: config.Entrypoint{Cmd: "sh"},
 		})
 
-		if i := indexSeq(args, "/dev/ptmx"); i != -1 {
+		if i := testutil.IndexSeq(args, "/dev/ptmx"); i != -1 {
 			t.Errorf("ptmxUsable=%v: unexpected /dev/ptmx mount in args %v", usable, args)
 		}
 	}
@@ -143,6 +114,7 @@ func TestBuild_neverBindsDevPtmx(t *testing.T) {
 // opened, so binding the host's /dev/pts would break forkpty(3). bwrap's own
 // devpts instance is kept instead.
 func TestBuild_hostPtsNotBound_whenPtmxUnusable(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	iso.ptmxUsableFn = func() bool { return false }
 
@@ -150,15 +122,16 @@ func TestBuild_hostPtsNotBound_whenPtmxUnusable(t *testing.T) {
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
 
-	if hasSeq(args, "--bind", "/dev/pts", "/dev/pts") {
+	if testutil.HasSeq(args, "--bind", "/dev/pts", "/dev/pts") {
 		t.Errorf("unexpected host /dev/pts bind when ptmx is not usable, got %v", args)
 	}
-	if !hasSeq(args, "--dev", "/dev") {
+	if !testutil.HasSeq(args, "--dev", "/dev") {
 		t.Errorf("expected --dev /dev in args %v", args)
 	}
 }
 
 func TestBuild_tmpfsSlashTmp_comesAfter_rootBind(t *testing.T) {
+	t.Parallel()
 	// Safety invariant: --tmpfs /tmp must be emitted AFTER --ro-bind / / so the
 	// tmpfs shadows the host's /tmp. If the order were reversed, host /tmp would
 	// be visible inside the sandbox.
@@ -166,8 +139,8 @@ func TestBuild_tmpfsSlashTmp_comesAfter_rootBind(t *testing.T) {
 	args := cmdArgs(t, iso, config.RunConfig{
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
-	rootIdx := indexSeq(args, "--ro-bind", "/", "/")
-	tmpfsIdx := indexSeq(args, "--tmpfs", "/tmp")
+	rootIdx := testutil.IndexSeq(args, "--ro-bind", "/", "/")
+	tmpfsIdx := testutil.IndexSeq(args, "--tmpfs", "/tmp")
 	if rootIdx == -1 {
 		t.Fatal("--ro-bind / / not found in args")
 	}
@@ -180,10 +153,11 @@ func TestBuild_tmpfsSlashTmp_comesAfter_rootBind(t *testing.T) {
 }
 
 func TestBuild_masksKernelPaths_afterProc(t *testing.T) {
+	t.Parallel()
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{Entrypoint: config.Entrypoint{Cmd: "sh"}})
 
-	proc := indexSeq(args, "--proc", "/proc")
+	proc := testutil.IndexSeq(args, "--proc", "/proc")
 	for _, want := range [][]string{
 		{"--tmpfs", "/proc/acpi"},
 		{"--tmpfs", "/sys/firmware"},
@@ -191,7 +165,7 @@ func TestBuild_masksKernelPaths_afterProc(t *testing.T) {
 		{"--ro-bind", "/dev/null", "/proc/kcore"},
 		{"--ro-bind", "/dev/null", "/proc/keys"},
 	} {
-		i := indexSeq(args, want...)
+		i := testutil.IndexSeq(args, want...)
 		if i < 0 {
 			t.Errorf("missing %v in %v", want, args)
 			continue
@@ -204,6 +178,7 @@ func TestBuild_masksKernelPaths_afterProc(t *testing.T) {
 }
 
 func TestBuild_masksKernelPaths_notUnderNestedUserNS(t *testing.T) {
+	t.Parallel()
 	// The masks make the kernel refuse a fresh procfs/sysfs in a nested user
 	// namespace, which breaks runc (and podman) inside the sandbox.
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
@@ -219,6 +194,7 @@ func TestBuild_masksKernelPaths_notUnderNestedUserNS(t *testing.T) {
 }
 
 func TestBuild_masksKernelPaths_skipsMissing(t *testing.T) {
+	t.Parallel()
 	iso := testIsolatorNoneExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{Entrypoint: config.Entrypoint{Cmd: "sh"}})
 
@@ -232,6 +208,7 @@ func TestBuild_masksKernelPaths_skipsMissing(t *testing.T) {
 }
 
 func TestBuild_separatorPresent(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Entrypoint: config.Entrypoint{Cmd: "bash"},
@@ -249,6 +226,7 @@ func TestBuild_separatorPresent(t *testing.T) {
 // bubblewrap >= 0.9, so TUI apps are unaffected. The TTY-breaking flag is
 // --new-session, which inner never emits.
 func TestBuild_pidUnshare_interactive(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		PidNamespace: true,
@@ -260,6 +238,7 @@ func TestBuild_pidUnshare_interactive(t *testing.T) {
 }
 
 func TestBuild_pidUnshare_nonInteractive(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		PidNamespace: true,
@@ -272,6 +251,7 @@ func TestBuild_pidUnshare_nonInteractive(t *testing.T) {
 
 // The pid_namespace = false escape hatch must drop --unshare-pid.
 func TestBuild_pidUnshare_disabled(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		PidNamespace: false,
@@ -286,6 +266,7 @@ func TestBuild_pidUnshare_disabled(t *testing.T) {
 // --new-session (it calls setsid(), detaching the controlling terminal →
 // ENXIO on open("/dev/tty")).
 func TestBuild_neverEmitsNewSession(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	for _, interactive := range []bool{true, false} {
 		args := cmdArgs(t, iso, config.RunConfig{
@@ -299,6 +280,7 @@ func TestBuild_neverEmitsNewSession(t *testing.T) {
 }
 
 func TestBuild_networkDisabled(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Network:    false,
@@ -310,6 +292,7 @@ func TestBuild_networkDisabled(t *testing.T) {
 }
 
 func TestBuild_networkEnabled(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Network:    true,
@@ -325,6 +308,7 @@ func TestBuild_networkEnabled(t *testing.T) {
 // get --unshare-net: a mode this binary cannot enforce may never silently mean
 // "open network".
 func TestBuild_networkMode_failsClosed(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		mode        string
 		legacyBool  bool
@@ -354,6 +338,7 @@ func TestBuild_networkMode_failsClosed(t *testing.T) {
 // ── Mounts ────────────────────────────────────────────────────────────────────
 
 func TestBuild_gitGuardBindsAfterEveryWritableMount(t *testing.T) {
+	t.Parallel()
 	// The read-only git binds must land on top of the workdir bind and of the
 	// workspace binds, and the writable gitdir of a linked worktree must come
 	// before the read-only binds laid over it.
@@ -375,11 +360,11 @@ func TestBuild_gitGuardBindsAfterEveryWritableMount(t *testing.T) {
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
 
-	workdir := indexSeq(args, "--bind", "/home/user/proj", "/home/user/proj")
-	ws := indexSeq(args, "--bind", "/host/app", wsDest)
-	writable := indexSeq(args, "--bind", "/home/user/main/.git", "/home/user/main/.git")
-	cfgRO := indexSeq(args, "--ro-bind", "/home/user/proj/.git/config", "/home/user/proj/.git/config")
-	hooksRO := indexSeq(args, "--ro-bind", "/home/user/main/.git/hooks", "/home/user/main/.git/hooks")
+	workdir := testutil.IndexSeq(args, "--bind", "/home/user/proj", "/home/user/proj")
+	ws := testutil.IndexSeq(args, "--bind", "/host/app", wsDest)
+	writable := testutil.IndexSeq(args, "--bind", "/home/user/main/.git", "/home/user/main/.git")
+	cfgRO := testutil.IndexSeq(args, "--ro-bind", "/home/user/proj/.git/config", "/home/user/proj/.git/config")
+	hooksRO := testutil.IndexSeq(args, "--ro-bind", "/home/user/main/.git/hooks", "/home/user/main/.git/hooks")
 	if workdir < 0 || ws < 0 || writable < 0 || cfgRO < 0 || hooksRO < 0 {
 		t.Fatalf("missing bind in %v", args)
 	}
@@ -392,6 +377,7 @@ func TestBuild_gitGuardBindsAfterEveryWritableMount(t *testing.T) {
 }
 
 func TestBuild_mountRW(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Mounts: []config.Mount{
@@ -399,12 +385,13 @@ func TestBuild_mountRW(t *testing.T) {
 		},
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
-	if !hasSeq(args, "--bind", "/host/work", "/workspace") {
+	if !testutil.HasSeq(args, "--bind", "/host/work", "/workspace") {
 		t.Errorf("expected --bind for rw mount, got %v", args)
 	}
 }
 
 func TestBuild_mountRO(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Mounts: []config.Mount{
@@ -412,12 +399,13 @@ func TestBuild_mountRO(t *testing.T) {
 		},
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
-	if !hasSeq(args, "--ro-bind", "/etc/hosts", "/etc/hosts") {
+	if !testutil.HasSeq(args, "--ro-bind", "/etc/hosts", "/etc/hosts") {
 		t.Errorf("expected --ro-bind for ro mount, got %v", args)
 	}
 }
 
 func TestBuild_multipleMounts(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Mounts: []config.Mount{
@@ -426,15 +414,16 @@ func TestBuild_multipleMounts(t *testing.T) {
 		},
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
-	if !hasSeq(args, "--ro-bind", "/a", "/da") {
+	if !testutil.HasSeq(args, "--ro-bind", "/a", "/da") {
 		t.Errorf("ro-bind /a missing in %v", args)
 	}
-	if !hasSeq(args, "--bind", "/b", "/db") {
+	if !testutil.HasSeq(args, "--bind", "/b", "/db") {
 		t.Errorf("bind /b missing in %v", args)
 	}
 }
 
 func TestBuild_workspaceMountsAfterWorkdirBind(t *testing.T) {
+	t.Parallel()
 	// Workspace mounts must be emitted AFTER any parent-directory bind (e.g. a
 	// workdir --bind ~/Projects ~/Projects) to ensure they shadow it. A recursive
 	// bind of the parent directory (MS_BIND|MS_REC) would otherwise overwrite
@@ -452,15 +441,15 @@ func TestBuild_workspaceMountsAfterWorkdirBind(t *testing.T) {
 		Entrypoint:     config.Entrypoint{Cmd: "sh"},
 	})
 	// Both mounts must be present.
-	if !hasSeq(args, "--bind", "/home/user/projects", "/home/user/projects") {
+	if !testutil.HasSeq(args, "--bind", "/home/user/projects", "/home/user/projects") {
 		t.Errorf("workdir bind missing in %v", args)
 	}
-	if !hasSeq(args, "--bind", "/host/myapp", wsDest) {
+	if !testutil.HasSeq(args, "--bind", "/host/myapp", wsDest) {
 		t.Errorf("workspace bind missing in %v", args)
 	}
 	// The workspace bind must come AFTER the workdir bind.
-	wdIdx := indexSeq(args, "--bind", "/home/user/projects", "/home/user/projects")
-	wsIdx := indexSeq(args, "--bind", "/host/myapp", wsDest)
+	wdIdx := testutil.IndexSeq(args, "--bind", "/home/user/projects", "/home/user/projects")
+	wsIdx := testutil.IndexSeq(args, "--bind", "/host/myapp", wsDest)
 	if wsIdx <= wdIdx {
 		t.Errorf("workspace bind (idx %d) must come after workdir bind (idx %d)", wsIdx, wdIdx)
 	}
@@ -585,6 +574,7 @@ func TestBuild_inheritEnv(t *testing.T) {
 }
 
 func TestBuild_inheritEnv_unsetOnHost_omitted(t *testing.T) {
+	t.Parallel()
 	os.Unsetenv("INNER_TEST_UNSET_KEY")
 	iso := testIsolator(runtime.RuntimeInfo{})
 	env := sandboxEnvOf(t, iso, config.RunConfig{
@@ -630,6 +620,7 @@ func TestBuild_setEnv(t *testing.T) {
 }
 
 func TestBuild_setEnv_deterministicOrder(t *testing.T) {
+	t.Parallel()
 	// Map iteration in Go is randomised; the environment must come out in the
 	// same order every time so the command is reproducible.
 	iso := testIsolator(runtime.RuntimeInfo{})
@@ -670,10 +661,10 @@ func TestBuild_clipboardWayland(t *testing.T) {
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
 
-	if !hasSeq(args, "--ro-bind", "/run/user/1000/wayland-0", "/run/user/1000/wayland-0") {
+	if !testutil.HasSeq(args, "--ro-bind", "/run/user/1000/wayland-0", "/run/user/1000/wayland-0") {
 		t.Errorf("expected Wayland socket bind, got %v", args)
 	}
-	if !hasSeq(args, "--setenv", "WAYLAND_DISPLAY", "wayland-0") {
+	if !testutil.HasSeq(args, "--setenv", "WAYLAND_DISPLAY", "wayland-0") {
 		t.Errorf("expected WAYLAND_DISPLAY setenv, got %v", args)
 	}
 }
@@ -690,15 +681,16 @@ func TestBuild_clipboardX11(t *testing.T) {
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
 
-	if !hasSeq(args, "--ro-bind", "/tmp/.X11-unix", "/tmp/.X11-unix") {
+	if !testutil.HasSeq(args, "--ro-bind", "/tmp/.X11-unix", "/tmp/.X11-unix") {
 		t.Errorf("expected X11 socket bind, got %v", args)
 	}
-	if !hasSeq(args, "--setenv", "DISPLAY", ":0") {
+	if !testutil.HasSeq(args, "--setenv", "DISPLAY", ":0") {
 		t.Errorf("expected DISPLAY setenv, got %v", args)
 	}
 }
 
 func TestBuild_clipboardFalse_noDisplayArgs(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{
 		Display:       runtime.DisplayWayland,
 		WaylandSocket: "/run/user/1000/wayland-0",
@@ -708,7 +700,7 @@ func TestBuild_clipboardFalse_noDisplayArgs(t *testing.T) {
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
 
-	if hasFlag(args, "WAYLAND_DISPLAY") || hasSeq(args, "--ro-bind", "/run/user/1000/wayland-0", "/run/user/1000/wayland-0") {
+	if hasFlag(args, "WAYLAND_DISPLAY") || testutil.HasSeq(args, "--ro-bind", "/run/user/1000/wayland-0", "/run/user/1000/wayland-0") {
 		t.Errorf("expected no display args when Clipboard=false, got %v", args)
 	}
 }
@@ -716,6 +708,7 @@ func TestBuild_clipboardFalse_noDisplayArgs(t *testing.T) {
 // ── Git config ────────────────────────────────────────────────────────────────
 
 func TestBuild_gitConfigPath(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		GitConfigPath: "/tmp/inner-gitconfig-abc/config",
@@ -723,15 +716,16 @@ func TestBuild_gitConfigPath(t *testing.T) {
 	})
 
 	const sandboxPath = "/tmp/inner/git/config"
-	if !hasSeq(args, "--ro-bind", "/tmp/inner-gitconfig-abc", "/tmp/inner/git") {
+	if !testutil.HasSeq(args, "--ro-bind", "/tmp/inner-gitconfig-abc", "/tmp/inner/git") {
 		t.Errorf("expected the gitconfig directory bound at /tmp/inner/git, got %v", args)
 	}
-	if !hasSeq(args, "--setenv", "GIT_CONFIG_GLOBAL", sandboxPath) {
+	if !testutil.HasSeq(args, "--setenv", "GIT_CONFIG_GLOBAL", sandboxPath) {
 		t.Errorf("expected GIT_CONFIG_GLOBAL=%q, got %v", sandboxPath, args)
 	}
 }
 
 func TestBuild_gitConfigPath_hostPathNotLeaked(t *testing.T) {
+	t.Parallel()
 	// The temp gitconfig lives at a host-only path like /tmp/inner-gitconfig-XXXX.
 	// Mounting it at that same path inside the sandbox leaks the host /tmp layout.
 	// It must be mounted at a fixed in-sandbox path instead.
@@ -740,17 +734,18 @@ func TestBuild_gitConfigPath_hostPathNotLeaked(t *testing.T) {
 		GitConfigPath: "/tmp/inner-gitconfig-abc/config",
 		Entrypoint:    config.Entrypoint{Cmd: "sh"},
 	})
-	if hasSeq(args, "--ro-bind", "/tmp/inner-gitconfig-abc", "/tmp/inner-gitconfig-abc") {
+	if testutil.HasSeq(args, "--ro-bind", "/tmp/inner-gitconfig-abc", "/tmp/inner-gitconfig-abc") {
 		t.Errorf("gitconfig must not be mounted at its host path (leaks host /tmp layout), got %v", args)
 	}
 }
 
 func TestBuild_noGitConfigPath(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
-	if hasSeq(args, "--setenv", "GIT_CONFIG_GLOBAL") {
+	if testutil.HasSeq(args, "--setenv", "GIT_CONFIG_GLOBAL") {
 		t.Errorf("unexpected GIT_CONFIG_GLOBAL when GitConfigPath is empty, got %v", args)
 	}
 }
@@ -758,6 +753,7 @@ func TestBuild_noGitConfigPath(t *testing.T) {
 // ── Entrypoint ────────────────────────────────────────────────────────────────
 
 func TestBuild_entrypointCmd(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Entrypoint: config.Entrypoint{
@@ -797,6 +793,7 @@ func TestBuild_entrypointEmptyCmd_fallbackToSHELL(t *testing.T) {
 }
 
 func TestBuild_entrypointEmptyCmd_fallbackToSh(t *testing.T) {
+	t.Parallel()
 	os.Unsetenv("SHELL")
 	iso := testIsolator(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
@@ -816,6 +813,7 @@ func TestBuild_entrypointEmptyCmd_fallbackToSh(t *testing.T) {
 // ── Sensitive resource hiding ─────────────────────────────────────────────────
 
 func TestBuild_sensitiveHidden_byDefault(t *testing.T) {
+	t.Parallel()
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
@@ -828,47 +826,49 @@ func TestBuild_sensitiveHidden_byDefault(t *testing.T) {
 		}
 	}
 	// At least one --bind /dev/null must be present (for file/socket resources).
-	if !hasSeq(args, "--bind", "/dev/null") {
+	if !testutil.HasSeq(args, "--bind", "/dev/null") {
 		t.Errorf("expected --bind /dev/null for file/socket resources, got %v", args)
 	}
 }
 
 func TestBuild_sshKeys_hiddenByDefault(t *testing.T) {
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
 	sshPath := home + "/.ssh"
-	if !hasSeq(args, "--tmpfs", sshPath) {
+	if !testutil.HasSeq(args, "--tmpfs", sshPath) {
 		t.Errorf("expected --tmpfs %s to hide ssh-keys, got %v", sshPath, args)
 	}
 }
 
 func TestBuild_sshKeys_allowedNotHidden(t *testing.T) {
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Allow:      []string{"ssh-keys"},
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
 	sshPath := home + "/.ssh"
-	if hasSeq(args, "--tmpfs", sshPath) {
+	if testutil.HasSeq(args, "--tmpfs", sshPath) {
 		t.Errorf("unexpected --tmpfs %s when ssh-keys is in Allow, got %v", sshPath, args)
 	}
 }
 
 func TestBuild_dockerSocket_hiddenByDefault(t *testing.T) {
+	t.Parallel()
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
-	if !hasSeq(args, "--bind", "/dev/null", "/var/run/docker.sock") {
+	if !testutil.HasSeq(args, "--bind", "/dev/null", "/var/run/docker.sock") {
 		t.Errorf("expected /var/run/docker.sock to be shadowed, got %v", args)
 	}
 }
 
 func TestBuild_dockerSocket_hiddenViaSymlink(t *testing.T) {
+	t.Parallel()
 	// Simulate systems where /var/run is a symlink to /run (common on systemd
 	// distros). EvalSymlinks resolves /var/run/docker.sock → /run/docker.sock.
 	// bwrap must receive the canonical path so it can create the bind mount
@@ -883,32 +883,34 @@ func TestBuild_dockerSocket_hiddenViaSymlink(t *testing.T) {
 	args := cmdArgs(t, iso, config.RunConfig{
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
-	if !hasSeq(args, "--bind", "/dev/null", "/run/docker.sock") {
+	if !testutil.HasSeq(args, "--bind", "/dev/null", "/run/docker.sock") {
 		t.Errorf("expected canonical /run/docker.sock to be shadowed, got %v", args)
 	}
-	if hasSeq(args, "--bind", "/dev/null", "/var/run/docker.sock") {
+	if testutil.HasSeq(args, "--bind", "/dev/null", "/var/run/docker.sock") {
 		t.Errorf("expected symlink path /var/run/docker.sock NOT to be used, got %v", args)
 	}
 }
 
 func TestBuild_dockerSocket_allowedNotHidden(t *testing.T) {
+	t.Parallel()
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Allow:      []string{"docker-socket"},
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
-	if hasSeq(args, "--bind", "/dev/null", "/var/run/docker.sock") {
+	if testutil.HasSeq(args, "--bind", "/dev/null", "/var/run/docker.sock") {
 		t.Errorf("unexpected docker socket shadow when docker-socket is in Allow, got %v", args)
 	}
 }
 
 func TestBuild_rootlessDockerSocket_hiddenByDefault(t *testing.T) {
+	t.Parallel()
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
 	sock := "/run/user/" + strconv.Itoa(os.Getuid()) + "/docker.sock"
-	if !hasSeq(args, "--bind", "/dev/null", sock) {
+	if !testutil.HasSeq(args, "--bind", "/dev/null", sock) {
 		t.Errorf("expected the rootless docker socket %s to be shadowed, got %v", sock, args)
 	}
 
@@ -916,12 +918,13 @@ func TestBuild_rootlessDockerSocket_hiddenByDefault(t *testing.T) {
 		Allow:      []string{"docker-socket"},
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
-	if hasSeq(args, "--bind", "/dev/null", sock) {
+	if testutil.HasSeq(args, "--bind", "/dev/null", sock) {
 		t.Errorf("unexpected rootless docker socket shadow when docker-socket is in Allow, got %v", args)
 	}
 }
 
 func TestBuild_hideSkipsSymlinkToAllowedResource(t *testing.T) {
+	t.Parallel()
 	// docker.sock linked to the podman socket, so that the docker CLI talks to
 	// podman: hiding docker.sock must not cover the podman socket the profile
 	// allows.
@@ -937,31 +940,31 @@ func TestBuild_hideSkipsSymlinkToAllowedResource(t *testing.T) {
 		Allow:      []string{"podman-socket"},
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
-	if hasSeq(args, "--bind", "/dev/null", run+"/podman/podman.sock") {
+	if testutil.HasSeq(args, "--bind", "/dev/null", run+"/podman/podman.sock") {
 		t.Errorf("the allowed podman socket must not be shadowed through the docker.sock link, got %v", args)
 	}
 
 	// Without the allow key both names are hidden as before.
 	args = cmdArgs(t, iso, config.RunConfig{Entrypoint: config.Entrypoint{Cmd: "sh"}})
-	if !hasSeq(args, "--bind", "/dev/null", run+"/podman/podman.sock") {
+	if !testutil.HasSeq(args, "--bind", "/dev/null", run+"/podman/podman.sock") {
 		t.Errorf("expected the podman socket to be shadowed, got %v", args)
 	}
 }
 
 func TestBuild_netrc_hiddenByDefault(t *testing.T) {
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
 	netrcPath := home + "/.netrc"
-	if !hasSeq(args, "--bind", "/dev/null", netrcPath) {
+	if !testutil.HasSeq(args, "--bind", "/dev/null", netrcPath) {
 		t.Errorf("expected --bind /dev/null %s, got %v", netrcPath, args)
 	}
 }
 
 func TestBuild_cloudCredentials_hiddenByDefault(t *testing.T) {
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
@@ -978,9 +981,11 @@ func TestBuild_cloudCredentials_hiddenByDefault(t *testing.T) {
 		{"password-store", home + "/.password-store"},
 	}
 	for _, d := range dirs {
-		if !hasSeq(args, "--tmpfs", d.path) {
-			t.Errorf("expected --tmpfs %s (%s) to be hidden, got %v", d.path, d.name, args)
-		}
+		t.Run(d.name, func(t *testing.T) {
+			if !testutil.HasSeq(args, "--tmpfs", d.path) {
+				t.Errorf("expected --tmpfs %s (%s) to be hidden, got %v", d.path, d.name, args)
+			}
+		})
 	}
 
 	files := []struct {
@@ -993,14 +998,16 @@ func TestBuild_cloudCredentials_hiddenByDefault(t *testing.T) {
 		{"cargo-credentials", home + "/.cargo/credentials"},
 	}
 	for _, f := range files {
-		if !hasSeq(args, "--bind", "/dev/null", f.path) {
-			t.Errorf("expected --bind /dev/null %s (%s) to be hidden, got %v", f.path, f.name, args)
-		}
+		t.Run(f.name, func(t *testing.T) {
+			if !testutil.HasSeq(args, "--bind", "/dev/null", f.path) {
+				t.Errorf("expected --bind /dev/null %s (%s) to be hidden, got %v", f.path, f.name, args)
+			}
+		})
 	}
 }
 
 func TestBuild_cloudCredentials_allowedNotHidden(t *testing.T) {
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 
 	cases := []struct {
@@ -1019,29 +1026,32 @@ func TestBuild_cloudCredentials_allowedNotHidden(t *testing.T) {
 		{"password-store", home + "/.password-store", true},
 	}
 	for _, c := range cases {
-		args := cmdArgs(t, iso, config.RunConfig{
-			Allow:      []string{c.allowKey},
-			Entrypoint: config.Entrypoint{Cmd: "sh"},
+		t.Run(c.allowKey, func(t *testing.T) {
+			args := cmdArgs(t, iso, config.RunConfig{
+				Allow:      []string{c.allowKey},
+				Entrypoint: config.Entrypoint{Cmd: "sh"},
+			})
+			if c.dir {
+				if testutil.HasSeq(args, "--tmpfs", c.path) {
+					t.Errorf("key %s: unexpected --tmpfs %s when in Allow", c.allowKey, c.path)
+				}
+			} else {
+				if testutil.HasSeq(args, "--bind", "/dev/null", c.path) {
+					t.Errorf("key %s: unexpected --bind /dev/null %s when in Allow", c.allowKey, c.path)
+				}
+			}
 		})
-		if c.dir {
-			if hasSeq(args, "--tmpfs", c.path) {
-				t.Errorf("key %s: unexpected --tmpfs %s when in Allow", c.allowKey, c.path)
-			}
-		} else {
-			if hasSeq(args, "--bind", "/dev/null", c.path) {
-				t.Errorf("key %s: unexpected --bind /dev/null %s when in Allow", c.allowKey, c.path)
-			}
-		}
 	}
 }
 
 func TestBuild_sensitiveResources_nonexistentSkipped(t *testing.T) {
+	t.Parallel()
 	// When paths don't exist, no hide args should be added.
 	iso := testIsolatorNoneExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
-	if hasSeq(args, "--bind", "/dev/null") {
+	if testutil.HasSeq(args, "--bind", "/dev/null") {
 		t.Errorf("unexpected --bind /dev/null when no sensitive paths exist, got %v", args)
 	}
 	// Count --tmpfs args: only /tmp should be present (base), not sensitive dirs.
@@ -1060,7 +1070,7 @@ func TestBuild_brokenSymlink_failsClosed(t *testing.T) {
 	// A sensitive path that exists as a broken symlink: Lstat succeeds but
 	// EvalSymlinks fails. Before the fix, Build silently used the unresolved
 	// path, causing bwrap to skip the mount and leave the path readable.
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	sshPath := filepath.Join(home, ".ssh")
 	iso := testIsolator(runtime.RuntimeInfo{})
 	iso.statFn = func(p string) (os.FileInfo, error) {
@@ -1086,7 +1096,7 @@ func TestBuild_brokenSymlink_failsClosed(t *testing.T) {
 // exist; every other path is absent.
 func danglingSSHIsolator(t *testing.T, target string) (*BwrapIsolator, string, *strings.Builder) {
 	t.Helper()
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	sshPath := filepath.Join(home, ".ssh")
 	iso := testIsolator(runtime.RuntimeInfo{})
 	iso.statFn = func(p string) (os.FileInfo, error) {
@@ -1145,13 +1155,13 @@ func TestBuild_danglingSymlink_relativeTarget(t *testing.T) {
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 		Mounts:     []config.Mount{{Src: project, Dest: project, Mode: "rw"}},
 	})
-	if err == nil {
-		t.Error("a relative dangling target inside a writable mount must fail closed, got nil")
+	if err == nil || !strings.Contains(err.Error(), "writable mount") {
+		t.Errorf("a relative dangling target inside a writable mount must fail closed, got %v", err)
 	}
 }
 
 func TestBuild_partialAllow(t *testing.T) {
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Allow:      []string{"ssh-keys"}, // only ssh-keys allowed
@@ -1159,11 +1169,11 @@ func TestBuild_partialAllow(t *testing.T) {
 	})
 
 	// ssh-keys: not hidden.
-	if hasSeq(args, "--tmpfs", home+"/.ssh") {
+	if testutil.HasSeq(args, "--tmpfs", home+"/.ssh") {
 		t.Errorf("ssh-keys should not be hidden when in Allow, got %v", args)
 	}
 	// gpg-keys: still hidden.
-	if !hasSeq(args, "--tmpfs", home+"/.gnupg") {
+	if !testutil.HasSeq(args, "--tmpfs", home+"/.gnupg") {
 		t.Errorf("gpg-keys should still be hidden when not in Allow, got %v", args)
 	}
 }
@@ -1171,16 +1181,17 @@ func TestBuild_partialAllow(t *testing.T) {
 // ── Shim dir ──────────────────────────────────────────────────────────────────
 
 func TestBuild_shimDir_mountAndPath(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		ShimDir:    "/tmp/inner-shims-test",
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
 
-	if !hasSeq(args, "--ro-bind", "/tmp/inner-shims-test", "/tmp/inner-shims") {
+	if !testutil.HasSeq(args, "--ro-bind", "/tmp/inner-shims-test", "/tmp/inner-shims") {
 		t.Errorf("expected shim dir ro-bind, got %v", args)
 	}
-	if !hasSeq(args, "--dir", "/tmp/inner-shims") {
+	if !testutil.HasSeq(args, "--dir", "/tmp/inner-shims") {
 		t.Errorf("expected --dir /tmp/inner-shims before ro-bind, got %v", args)
 	}
 	// PATH must be set and start with /tmp/inner-shims.
@@ -1195,13 +1206,14 @@ func TestBuild_shimDir_mountAndPath(t *testing.T) {
 }
 
 func TestBuild_noShimDir_noPathOverride(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		ShimDir:    "",
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
 
-	if hasSeq(args, "--ro-bind", "/tmp/inner-shims") {
+	if testutil.HasSeq(args, "--ro-bind", "/tmp/inner-shims") {
 		t.Errorf("unexpected shim dir bind when ShimDir is empty, got %v", args)
 	}
 	// No explicit PATH override added.
@@ -1212,6 +1224,7 @@ func TestBuild_noShimDir_noPathOverride(t *testing.T) {
 }
 
 func TestBuild_shimDir_pathPreservesProfilePath(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	got, _ := sandboxPath(t, iso, config.RunConfig{
 		ShimDir: "/tmp/inner-shims-test",
@@ -1256,6 +1269,7 @@ func TestBuild_pathPrepend_onlyPrepend(t *testing.T) {
 }
 
 func TestBuild_pathPrepend_withExplicitSetPath(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	got, found := sandboxPath(t, iso, config.RunConfig{
 		Env: config.EnvConfig{
@@ -1274,6 +1288,7 @@ func TestBuild_pathPrepend_withExplicitSetPath(t *testing.T) {
 }
 
 func TestBuild_pathPrepend_withShimDir(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	got, found := sandboxPath(t, iso, config.RunConfig{
 		ShimDir: "/tmp/inner-shims-test",
@@ -1293,7 +1308,8 @@ func TestBuild_pathPrepend_withShimDir(t *testing.T) {
 }
 
 func TestBuild_noPathPrepend_unchangedBehavior(t *testing.T) {
-	// Regression: without path_prepend, [env] set PATH is used as is.
+	t.Parallel()
+	// Without path_prepend, [env] set PATH is used as is.
 	iso := testIsolator(runtime.RuntimeInfo{})
 	got, _ := sandboxPath(t, iso, config.RunConfig{
 		Env: config.EnvConfig{
@@ -1309,6 +1325,7 @@ func TestBuild_noPathPrepend_unchangedBehavior(t *testing.T) {
 // ── Available ─────────────────────────────────────────────────────────────────
 
 func TestAvailable_true(t *testing.T) {
+	t.Parallel()
 	iso := newBwrapIsolatorWithInfo("/usr/bin/bwrap", runtime.RuntimeInfo{
 		BwrapAvailable: true,
 		BwrapPath:      "/usr/bin/bwrap",
@@ -1324,6 +1341,7 @@ func TestAvailable_true(t *testing.T) {
 }
 
 func TestAvailable_false(t *testing.T) {
+	t.Parallel()
 	iso := newBwrapIsolatorWithInfo("", runtime.RuntimeInfo{BwrapAvailable: false})
 	ok, msg := iso.Available()
 	if ok {
@@ -1337,6 +1355,7 @@ func TestAvailable_false(t *testing.T) {
 // ── containers.conf override (rootless podman) ───────────────────────────────
 
 func TestBuild_containersConf_boundAndExported(t *testing.T) {
+	t.Parallel()
 	iso := testIsolatorNoneExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Allow:              []string{"nested-user-ns"},
@@ -1345,14 +1364,14 @@ func TestBuild_containersConf_boundAndExported(t *testing.T) {
 	})
 
 	const sandboxPath = "/tmp/inner/containers.conf"
-	if !hasSeq(args, "--ro-bind", "/tmp/inner-containers-abc/containers.conf", sandboxPath) {
+	if !testutil.HasSeq(args, "--ro-bind", "/tmp/inner-containers-abc/containers.conf", sandboxPath) {
 		t.Errorf("expected containers.conf bound at %q, got %v", sandboxPath, args)
 	}
-	if !hasSeq(args, "--setenv", "CONTAINERS_CONF_OVERRIDE", sandboxPath) {
+	if !testutil.HasSeq(args, "--setenv", "CONTAINERS_CONF_OVERRIDE", sandboxPath) {
 		t.Errorf("expected CONTAINERS_CONF_OVERRIDE=%q, got %v", sandboxPath, args)
 	}
 	// The host tmp layout must not leak into the sandbox.
-	if hasSeq(args, "--ro-bind", "/tmp/inner-containers-abc/containers.conf", "/tmp/inner-containers-abc/containers.conf") {
+	if testutil.HasSeq(args, "--ro-bind", "/tmp/inner-containers-abc/containers.conf", "/tmp/inner-containers-abc/containers.conf") {
 		t.Errorf("containers.conf must not be mounted at its host path, got %v", args)
 	}
 }
@@ -1360,29 +1379,32 @@ func TestBuild_containersConf_boundAndExported(t *testing.T) {
 // Without nested-user-ns nothing runs containers inside the sandbox, so the
 // override must not be emitted even if a path somehow ended up in the config.
 func TestBuild_containersConf_ignoredWithoutNestedUserNs(t *testing.T) {
+	t.Parallel()
 	iso := testIsolatorNoneExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		ContainersConfPath: "/tmp/inner-containers-abc/containers.conf",
 		Entrypoint:         config.Entrypoint{Cmd: "sh"},
 	})
-	if hasSeq(args, "--setenv", "CONTAINERS_CONF_OVERRIDE") {
+	if testutil.HasSeq(args, "--setenv", "CONTAINERS_CONF_OVERRIDE") {
 		t.Errorf("CONTAINERS_CONF_OVERRIDE must not be set without nested-user-ns, got %v", args)
 	}
 }
 
 func TestBuild_containersConf_absentWhenUnset(t *testing.T) {
+	t.Parallel()
 	iso := testIsolatorNoneExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Allow:      []string{"nested-user-ns"},
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
-	if hasSeq(args, "--setenv", "CONTAINERS_CONF_OVERRIDE") {
+	if testutil.HasSeq(args, "--setenv", "CONTAINERS_CONF_OVERRIDE") {
 		t.Errorf("no override generated: CONTAINERS_CONF_OVERRIDE must be absent, got %v", args)
 	}
 }
 
 // The generated override is applied on top of the profile environment.
 func TestBuild_containersConf_overridesProfileEnv(t *testing.T) {
+	t.Parallel()
 	iso := testIsolatorNoneExist(runtime.RuntimeInfo{})
 	env := sandboxEnvOf(t, iso, config.RunConfig{
 		Allow:              []string{"nested-user-ns"},
@@ -1398,23 +1420,25 @@ func TestBuild_containersConf_overridesProfileEnv(t *testing.T) {
 // ── Interactive bash init file ───────────────────────────────────────────────
 
 func TestBuild_shellInit_boundAtSandboxPath(t *testing.T) {
+	t.Parallel()
 	iso := testIsolatorNoneExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		ShellInitPath: "/tmp/inner-shell-abc/shell-init.sh",
 		Entrypoint:    config.Entrypoint{Cmd: "bash", Args: []string{"--init-file", config.SandboxShellInitPath}},
 	})
-	if !hasSeq(args, "--ro-bind", "/tmp/inner-shell-abc/shell-init.sh", config.SandboxShellInitPath) {
+	if !testutil.HasSeq(args, "--ro-bind", "/tmp/inner-shell-abc/shell-init.sh", config.SandboxShellInitPath) {
 		t.Errorf("expected shell-init.sh bound at %q, got %v", config.SandboxShellInitPath, args)
 	}
 	// The bind must come after the /tmp tmpfs, or the tmpfs would hide it.
-	tmpfs := lastIndexOfSeq(args, "--tmpfs", "/tmp")
-	bind := lastIndexOfSeq(args, "--ro-bind", "/tmp/inner-shell-abc/shell-init.sh", config.SandboxShellInitPath)
+	tmpfs := testutil.LastIndexSeq(args, "--tmpfs", "/tmp")
+	bind := testutil.LastIndexSeq(args, "--ro-bind", "/tmp/inner-shell-abc/shell-init.sh", config.SandboxShellInitPath)
 	if tmpfs < 0 || bind < tmpfs {
 		t.Errorf("shell-init.sh bind must follow --tmpfs /tmp, got %v", args)
 	}
 }
 
 func TestBuild_shellInit_absentWhenUnset(t *testing.T) {
+	t.Parallel()
 	iso := testIsolatorNoneExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{Entrypoint: config.Entrypoint{Cmd: "bash"}})
 	if slices.Contains(args, config.SandboxShellInitPath) {
@@ -1428,6 +1452,7 @@ func TestBuild_shellInit_absentWhenUnset(t *testing.T) {
 // socket that leads out of it, plus every environment variable an HTTP client
 // might consult to find the proxy.
 func TestBuild_allowlistBindsTheProxySocketAndSetsTheProxyEnv(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		NetworkMode:        config.NetworkAllowlist,
@@ -1467,6 +1492,7 @@ func TestBuild_allowlistBindsTheProxySocketAndSetsTheProxyEnv(t *testing.T) {
 // A profile that sets the proxy variables itself, or inherits the host's,
 // must not route around the proxy: inner's values win.
 func TestBuild_proxyEnvWinsOverProfileEnv(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	env := sandboxEnvOf(t, iso, config.RunConfig{
 		NetworkMode:        config.NetworkAllowlist,
@@ -1543,6 +1569,7 @@ func setenvValue(args []string, key string) string {
 }
 
 func TestDanglingTarget_realFilesystem(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	iso := newBwrapIsolatorWithInfo("/fake/bwrap", runtime.RuntimeInfo{})
 
@@ -1584,6 +1611,7 @@ func TestDanglingTarget_realFilesystem(t *testing.T) {
 // read-write, so the relay can create them from inside. Not under "full",
 // where the namespace is shared and nothing is forwarded.
 func TestBuild_publishBindsTheSocketDirectory(t *testing.T) {
+	t.Parallel()
 	iso := testIsolator(runtime.RuntimeInfo{})
 	for _, mode := range []string{config.NetworkOff, config.NetworkAllowlist} {
 		args := cmdArgs(t, iso, config.RunConfig{

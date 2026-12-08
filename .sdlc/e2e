@@ -17,8 +17,14 @@ PASS=0
 FAIL=0
 ERRORS=()
 
+SKIP=0
+SKIPPED=()
+
 pass() { PASS=$((PASS + 1)); printf "  [PASS] %s\n" "$1"; }
 fail() { FAIL=$((FAIL + 1)); ERRORS+=("$1"); printf "  [FAIL] %s\n" "$1"; }
+# skip: a check this host cannot perform. With E2E_STRICT=1 (CI) any skip
+# fails the run, so a degraded runner cannot turn the suite green.
+skip() { SKIP=$((SKIP + 1)); SKIPPED+=("$1"); printf "  [SKIP] %s\n" "$1"; }
 
 section() { printf "\n── %s ──\n" "$1"; }
 
@@ -60,7 +66,8 @@ bwrap_line() {
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TMPWORK=$(mktemp -d)
 PROFDIR=$(mktemp -d)
-trap 'cd / && rm -rf "$TMPWORK" "$PROFDIR"' EXIT
+LOCAL_HTTP_PID=""
+trap 'cd / && rm -rf "$TMPWORK" "$PROFDIR"; [[ -n "$LOCAL_HTTP_PID" ]] && kill "$LOCAL_HTTP_PID" 2>/dev/null' EXIT
 cd "$TMPWORK"
 
 NONET="$PROFDIR/nonet.toml"
@@ -376,21 +383,51 @@ fi
 
 section "Network"
 
-if run_sandbox "$NONET" -- \
-    -c "curl -s --connect-timeout 3 https://www.google.com -o /dev/null" 2>/dev/null; then
-    fail "no-network profile: curl succeeded (should be blocked)"
-else
-    pass "no-network profile: curl correctly blocked"
-fi
+# A local HTTP server on the host loopback, so the network checks need no
+# internet: with network = true the sandbox shares the host network namespace
+# and reaches it; with network = false it has its own empty namespace and must
+# not.
+LOCAL_HTTP_DIR="$PROFDIR/http"
+mkdir -p "$LOCAL_HTTP_DIR" && echo "inner-e2e-ok" > "$LOCAL_HTTP_DIR/index.html"
+LOCAL_HTTP_PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+python3 -m http.server --bind 127.0.0.1 --directory "$LOCAL_HTTP_DIR" "$LOCAL_HTTP_PORT" >/dev/null 2>&1 &
+LOCAL_HTTP_PID=$!
+LOCAL_URL="http://127.0.0.1:$LOCAL_HTTP_PORT/"
+for _ in $(seq 50); do
+    curl -s -o /dev/null "$LOCAL_URL" && break
+    sleep 0.1
+done
 
-HTTP_CODE=$(run_sandbox "$NET" -- \
-    -c "curl -s --connect-timeout 5 -o /dev/null -w '%{http_code}' https://www.google.com" \
-    2>/dev/null || echo "000")
-HTTP_CODE=$(echo "$HTTP_CODE" | tr -d '[:space:]')
-if [[ "$HTTP_CODE" == "200" ]]; then
-    pass "network-enabled profile: curl returned HTTP 200"
+# probe_url: run curl to $2 inside the sandbox of profile $1 and print
+# "SANDBOX_UP" (the sandbox really started) then "rc=<curl exit code>" and the
+# body. A negative check passes only on a connection failure from curl itself
+# (6: cannot resolve, 7: cannot connect), never because the sandbox, curl or
+# the host network is missing.
+probe_url() {
+    run_cmd "$1" "echo SANDBOX_UP; curl -s --noproxy '*' --connect-timeout 3 \"$2\"; rc=\$?; echo; echo rc=\$rc" 2>&1 || true
+}
+
+# expect_blocked: $1 = check label, $2 = probe output.
+expect_blocked() {
+    if ! grep -q SANDBOX_UP <<<"$2"; then
+        fail "$1: the sandbox did not start (got '$2')"
+    elif grep -qE '^rc=(6|7)$' <<<"$2"; then
+        pass "$1"
+    else
+        fail "$1: expected curl to fail resolving or connecting (rc 6/7), got '$2'"
+    fi
+}
+
+if curl -s "$LOCAL_URL" | grep -q inner-e2e-ok; then
+    OUT=$(probe_url "$NET" "$LOCAL_URL")
+    if grep -q SANDBOX_UP <<<"$OUT" && grep -q inner-e2e-ok <<<"$OUT" && grep -q '^rc=0$' <<<"$OUT"; then
+        pass "network-enabled profile: the host loopback server is reachable"
+    else
+        fail "network-enabled profile: expected the local server's body, got '$OUT'"
+    fi
+    expect_blocked "no-network profile: the host loopback server is unreachable" "$(probe_url "$NONET" "$LOCAL_URL")"
 else
-    fail "network-enabled profile: expected HTTP 200, got '$HTTP_CODE'"
+    fail "local HTTP server did not start on $LOCAL_URL: the network checks cannot run"
 fi
 
 # ── Network allowlist mode ────────────────────────────────────────────────────
@@ -500,11 +537,8 @@ fi
 
 # The kernel guarantee underneath everything else: with --unshare-net there is
 # no route and no resolver, so bypassing the proxy reaches nothing at all.
-if run_cmd "$ALLOWLIST" 'curl -s --noproxy "*" --connect-timeout 5 -o /dev/null https://example.com' >/dev/null 2>&1; then
-    fail "allowlist: a direct connection bypassing the proxy succeeded"
-else
-    pass "allowlist: a direct connection bypassing the proxy fails"
-fi
+expect_blocked "allowlist: a direct connection bypassing the proxy fails" "$(probe_url "$ALLOWLIST" "$LOCAL_URL")"
+expect_blocked "allowlist: a direct connection to a public name fails (no resolver)" "$(probe_url "$ALLOWLIST" "https://example.com")"
 
 # Refused before the name is ever resolved — no connectivity required.
 OUT=$(run_cmd "$ALLOWLIST" 'curl -s --connect-timeout 10 -o /dev/null https://www.google.com' 2>&1 || true)
@@ -549,7 +583,7 @@ if curl -s --connect-timeout 5 -o /dev/null https://example.com 2>/dev/null; the
         fail "allowlist: expected HTTP 200 for an allowed destination, got '$HTTP_CODE'"
     fi
 else
-    printf "  [SKIP] no internet access from the host, skipping the allowed-destination check\n"
+    skip "no internet access from the host, skipping the allowed-destination check"
 fi
 
 # `inner verify` builds the same sandbox a run gets, proxy included, and must
@@ -590,7 +624,7 @@ EOF
         fail "allowlist: layered allow list not reported with provenance (got '$OUT')"
     fi
 else
-    printf "  [SKIP] ~/.claude not found, skipping the capability-defaults check\n"
+    skip "~/.claude not found, skipping the capability-defaults check"
 fi
 
 # ── Environment variables ─────────────────────────────────────────────────────
@@ -640,7 +674,7 @@ section "~/.claude sandboxing"
 CLAUDE_DIR="$HOME/.claude"
 
 if [[ ! -d "$CLAUDE_DIR" ]]; then
-    printf "  [SKIP] ~/.claude not found, skipping claude sandboxing tests\n"
+    skip "~/.claude not found, skipping claude sandboxing tests"
 else
     SENTINEL="inner-e2e-sentinel-$$.txt"
     SENTINEL_PATH="$CLAUDE_DIR/sessions/$SENTINEL"
@@ -675,7 +709,7 @@ else
             fail "~/.claude/.credentials.json: auth file not visible inside sandbox"
         fi
     else
-        printf "  [SKIP] ~/.claude/.credentials.json not found, skipping auth copy test\n"
+        skip "~/.claude/.credentials.json not found, skipping auth copy test"
     fi
 
     rm -f "$SENTINEL_PATH"
@@ -939,7 +973,7 @@ if run_cmd "$PIDNS_ON" "command -v ps >/dev/null" >/dev/null 2>&1; then
         fail "process isolation: ps -e listed '$PS_ON' lines, expected a handful"
     fi
 else
-    printf "  [SKIP] ps not available inside the sandbox, skipping the ps check\n"
+    skip "ps not available inside the sandbox, skipping the ps check"
 fi
 
 # The reason PID isolation was believed to break TUIs: the worry was that it
@@ -968,7 +1002,7 @@ EOF
         fail "process isolation: /dev/tty could not be opened under --unshare-pid (TUIs would hang)"
     fi
 else
-    printf "  [SKIP] no pseudo-terminal available here, skipping the controlling-terminal probe\n"
+    skip "no pseudo-terminal available here, skipping the controlling-terminal probe"
 fi
 
 section "Dry-run: environment"
@@ -998,7 +1032,7 @@ if [[ -d "$HOME/.ssh" ]]; then
         fi
     fi
 else
-    printf "  [SKIP] ~/.ssh not found, skipping ssh-keys hiding test\n"
+    skip "~/.ssh not found, skipping ssh-keys hiding test"
 fi
 
 if [[ -f "$HOME/.bash_history" ]]; then
@@ -1009,7 +1043,7 @@ if [[ -f "$HOME/.bash_history" ]]; then
         fail "bash-history: $HOME/.bash_history not hidden in bwrap command"
     fi
 else
-    printf "  [SKIP] ~/.bash_history not found, skipping bash-history hiding test\n"
+    skip "~/.bash_history not found, skipping bash-history hiding test"
 fi
 
 section "Dry-run: additional sensitive resource hiding"
@@ -1031,7 +1065,7 @@ do
             fail "$_label: $_path not hidden in bwrap command"
         fi
     else
-        printf "  [SKIP] %s not found, skipping %s hiding test\n" "$_path" "$_label"
+        skip "$_path not found, skipping $_label hiding test"
     fi
 done
 
@@ -1055,7 +1089,7 @@ if [[ -d "$HOME/.claude" ]]; then
         pass "no-capability profile: ~/.claude correctly absent from bwrap command"
     fi
 else
-    printf "  [SKIP] ~/.claude not found, skipping claude capability dry-run\n"
+    skip "~/.claude not found, skipping claude capability dry-run"
 fi
 
 section "Dry-run: declared mounts"
@@ -1123,14 +1157,14 @@ if [[ -d "$HOME/.claude" ]]; then
     run_verify "claude-one-shot"    "$PROFILES_DIR/claude-one-shot.toml"
     run_verify "shell-with-claude"  "$CONTRIB_DIR/shell-with-claude.toml"
 else
-    printf "  [SKIP] ~/.claude not found, skipping claude profile verify\n"
+    skip "~/.claude not found, skipping claude profile verify"
 fi
 
 if [[ -d "$HOME/.gemini" ]]; then
     run_verify "gemini-interactive" "$PROFILES_DIR/gemini-interactive.toml"
     run_verify "gemini-one-shot"    "$PROFILES_DIR/gemini-one-shot.toml"
 else
-    printf "  [SKIP] ~/.gemini not found, skipping gemini profile verify\n"
+    skip "~/.gemini not found, skipping gemini profile verify"
 fi
 
 if [[ -S "$PODMAN_SOCK" ]]; then
@@ -1138,10 +1172,10 @@ if [[ -S "$PODMAN_SOCK" ]]; then
     if [[ -d "$HOME/.claude" ]]; then
         run_verify "claude-containers" "$CONTRIB_DIR/claude-containers.toml"
     else
-        printf "  [SKIP] ~/.claude not found, skipping claude-containers verify\n"
+        skip "~/.claude not found, skipping claude-containers verify"
     fi
 else
-    printf "  [SKIP] podman socket not available, skipping container profile verify\n"
+    skip "podman socket not available, skipping container profile verify"
 fi
 
 # ── Planted-secret confidentiality tests ─────────────────────────────────────
@@ -1350,13 +1384,23 @@ if touch "$HOME_PROBE" 2>/dev/null; then
     rm -f "$HOME_PROBE"
     planted_secret_tests
 else
-    printf "  [SKIP] \$HOME is not writable (running inside a sandbox?), skipping planted-secret tests\n"
+    skip "\$HOME is not writable (running inside a sandbox?), skipping planted-secret tests"
 fi
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 
 printf "\n────────────────────────────────\n"
-printf "Result: %d passed, %d failed\n" "$PASS" "$FAIL"
+printf "Result: %d passed, %d failed, %d skipped\n" "$PASS" "$FAIL" "$SKIP"
+
+# E2E_STRICT=1: a skip is a failure unless its label matches the extended
+# regex E2E_ALLOWED_SKIPS (checks that need files only a developer's home has).
+if [[ "${E2E_STRICT:-0}" == "1" ]]; then
+    for s in "${SKIPPED[@]}"; do
+        if [[ -z "${E2E_ALLOWED_SKIPS:-}" ]] || ! grep -qE -- "$E2E_ALLOWED_SKIPS" <<<"$s"; then
+            ERRORS+=("unexpected skip (E2E_STRICT): $s")
+        fi
+    done
+fi
 
 if [[ "${#ERRORS[@]}" -gt 0 ]]; then
     printf "\nFailed tests:\n"

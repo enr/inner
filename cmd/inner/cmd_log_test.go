@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/enr/inner/internal/isolator"
+	"github.com/enr/inner/internal/testutil"
 )
 
 // writeLogFile creates a log file in dir/logs/ with the given modtime.
@@ -52,7 +53,7 @@ func TestListLogs_nonExistentDir(t *testing.T) {
 
 func TestListLogs_newestFirst(t *testing.T) {
 	dir := t.TempDir()
-	now := time.Now()
+	now := fixedNow
 	writeLogFile(t, dir, "20240101-120000-aaaa", now.Add(-2*time.Hour), "old")
 	writeLogFile(t, dir, "20240101-140000-bbbb", now.Add(-1*time.Hour), "newer")
 	writeLogFile(t, dir, "20240101-150000-cccc", now, "newest")
@@ -71,12 +72,11 @@ func TestListLogs_newestFirst(t *testing.T) {
 
 func TestListLogs_skipsNonLogFiles(t *testing.T) {
 	dir := t.TempDir()
-	now := time.Now()
+	now := fixedNow
 	writeLogFile(t, dir, "run-1", now, "content")
 	// Write a non-.log file.
-	os.WriteFile(filepath.Join(dir, "run-1.summary"), []byte("summary"), 0o644)
-	os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("notes"), 0o644)
-
+	testutil.WriteFile(t, filepath.Join(dir, "run-1.summary"), []byte("summary"), 0o644)
+	testutil.WriteFile(t, filepath.Join(dir, "notes.txt"), []byte("notes"), 0o644)
 	logs, err := listLogs(dir)
 	if err != nil {
 		t.Fatalf("listLogs: %v", err)
@@ -125,7 +125,7 @@ func TestLogList_noLogsDir(t *testing.T) {
 func TestLogList_withLogs(t *testing.T) {
 	app, dir := newTestApp(t)
 	logsDir := filepath.Join(dir, "logs")
-	writeLogFile(t, logsDir, "20240101-120000-aaaa", time.Now(), "content")
+	writeLogFile(t, logsDir, "20240101-120000-aaaa", fixedNow, "content")
 
 	var buf bytes.Buffer
 	if err := app.logList(&buf, false); err != nil {
@@ -139,9 +139,10 @@ func TestLogList_withLogs(t *testing.T) {
 // ── logClean ──────────────────────────────────────────────────────────────────
 
 func TestLogClean_dryRun_listsOldLogs(t *testing.T) {
+	withClock(t, fixedNow)
 	app, dir := newTestApp(t)
 	logsDir := filepath.Join(dir, "logs")
-	old := time.Now().AddDate(0, 0, -60)
+	old := fixedNow.AddDate(0, 0, -60)
 	writeLogFile(t, logsDir, "20230101-000000-old", old, "old log")
 
 	var buf bytes.Buffer
@@ -158,10 +159,11 @@ func TestLogClean_dryRun_listsOldLogs(t *testing.T) {
 }
 
 func TestLogClean_deletesOldLogs(t *testing.T) {
+	withClock(t, fixedNow)
 	app, dir := newTestApp(t)
 	logsDir := filepath.Join(dir, "logs")
-	old := time.Now().AddDate(0, 0, -60)
-	recent := time.Now().AddDate(0, 0, -1)
+	old := fixedNow.AddDate(0, 0, -60)
+	recent := fixedNow.AddDate(0, 0, -1)
 	writeLogFile(t, logsDir, "20230101-000000-old", old, "old log")
 	writeLogFile(t, logsDir, "20240101-000000-new", recent, "new log")
 
@@ -179,14 +181,14 @@ func TestLogClean_deletesOldLogs(t *testing.T) {
 }
 
 func TestLogClean_deletesSummaryToo(t *testing.T) {
+	withClock(t, fixedNow)
 	app, dir := newTestApp(t)
 	logsDir := filepath.Join(dir, "logs")
-	old := time.Now().AddDate(0, 0, -60)
+	old := fixedNow.AddDate(0, 0, -60)
 	writeLogFile(t, logsDir, "20230101-000000-old", old, "old log")
 	// Write a matching summary file.
 	summaryPath := filepath.Join(logsDir, "20230101-000000-old.summary")
-	os.WriteFile(summaryPath, []byte("summary"), 0o644)
-
+	testutil.WriteFile(t, summaryPath, []byte("summary"), 0o644)
 	var buf bytes.Buffer
 	if err := app.logClean(&buf, 30, false); err != nil {
 		t.Fatalf("logClean: %v", err)
@@ -198,9 +200,10 @@ func TestLogClean_deletesSummaryToo(t *testing.T) {
 }
 
 func TestLogClean_noLogs_printsMessage(t *testing.T) {
+	withClock(t, fixedNow)
 	app, dir := newTestApp(t)
 	logsDir := filepath.Join(dir, "logs")
-	recent := time.Now()
+	recent := fixedNow
 	writeLogFile(t, logsDir, "20240101-000000-new", recent, "new log")
 
 	var buf bytes.Buffer
@@ -232,7 +235,7 @@ func runAndCaptureID(t *testing.T, app *App) string {
 
 func TestRun_printedIDWorksWithInnerLog(t *testing.T) {
 	app, dir := newRunTestApp(t)
-	minimalProfile(t, dir, "p", "[entrypoint]\ncmd = \"sh\"\ninteractive = true\n")
+	testutil.WriteProfile(t, dir, "p", "[entrypoint]\ncmd = \"sh\"\ninteractive = true\n")
 	id := runAndCaptureID(t, app)
 
 	var out bytes.Buffer
@@ -269,7 +272,7 @@ func TestRun_printedIDWorksWithInnerLog(t *testing.T) {
 
 func TestRun_recordsNonZeroExit(t *testing.T) {
 	app, dir := newRunTestApp(t)
-	minimalProfile(t, dir, "p", "[entrypoint]\ncmd = \"sh\"\nargs = [\"-c\", \"exit 3\"]\n")
+	testutil.WriteProfile(t, dir, "p", "[entrypoint]\ncmd = \"sh\"\nargs = [\"-c\", \"exit 3\"]\n")
 	app.isolatorFn = func() (isolator.Isolator, error) { return &scriptIsolator{script: `"$0" "$@"`}, nil }
 	id := runAndCaptureID(t, app)
 	rec, err := readRunRecord(app.logsDir(), id)
@@ -284,7 +287,7 @@ func TestRun_recordsNonZeroExit(t *testing.T) {
 func TestLogCmd_runIDShortcut(t *testing.T) {
 	app, dir := newTestApp(t)
 	logsDir := filepath.Join(dir, "logs")
-	writeLogFile(t, logsDir, "20240101-120000-aaaa", time.Now(), "hello from the run\n")
+	writeLogFile(t, logsDir, "20240101-120000-aaaa", fixedNow, "hello from the run\n")
 
 	cmd := app.newLogCmd()
 	var out bytes.Buffer
@@ -312,7 +315,7 @@ func TestLogShow_rejectsPathsAndUnknownRuns(t *testing.T) {
 
 func TestLogList_json(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeLogFile(t, filepath.Join(dir, "logs"), "20240101-120000-aaaa", time.Now(), "x")
+	writeLogFile(t, filepath.Join(dir, "logs"), "20240101-120000-aaaa", fixedNow, "x")
 	var out bytes.Buffer
 	if err := app.logList(&out, true); err != nil {
 		t.Fatal(err)
@@ -337,9 +340,10 @@ func TestLogList_json(t *testing.T) {
 }
 
 func TestLogClean_removesRecords(t *testing.T) {
+	withClock(t, fixedNow)
 	app, dir := newTestApp(t)
 	logsDir := filepath.Join(dir, "logs")
-	old := time.Now().AddDate(0, 0, -40)
+	old := fixedNow.AddDate(0, 0, -40)
 	if err := writeRunRecord(logsDir, &runRecord{RunID: "20240101-120000-aaaa", StartedAt: old}); err != nil {
 		t.Fatal(err)
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/enr/inner/internal/config"
+	"github.com/enr/inner/internal/testutil"
 )
 
 // noSuchUID points the /run/user/<uid> entries of the hide list at a runtime
@@ -38,6 +39,7 @@ func resultByID(results []CheckResult, id string) (CheckResult, bool) {
 // A home where nothing was planted looks exactly like a correctly hidden one:
 // every derived check passes.
 func TestCheckSensitiveResources_passOnEmptyHome(t *testing.T) {
+	t.Parallel()
 	c := &Checker{HomeDir: t.TempDir(), UID: noSuchUID}
 	for _, r := range c.checkSensitiveResources() {
 		if !r.Passed {
@@ -49,6 +51,7 @@ func TestCheckSensitiveResources_passOnEmptyHome(t *testing.T) {
 // The planted-secret case: a readable ~/.config/gh/hosts.yml (a path the old
 // hide list did not know about) must be reported.
 func TestCheckSensitiveResources_failOnPlantedSecret(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	ghDir := filepath.Join(home, ".config", "gh")
 	if err := os.MkdirAll(ghDir, 0o700); err != nil {
@@ -76,6 +79,7 @@ func TestCheckSensitiveResources_failOnPlantedSecret(t *testing.T) {
 
 // A multi-path key fails on any of its paths, and one key yields one result.
 func TestCheckSensitiveResources_multiPathKey(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	chromium := filepath.Join(home, ".config", "chromium", "Default")
 	if err := os.MkdirAll(chromium, 0o700); err != nil {
@@ -103,6 +107,7 @@ func TestCheckSensitiveResources_multiPathKey(t *testing.T) {
 // An empty directory is what a tmpfs hide looks like from inside the sandbox:
 // it must not be reported as exposed.
 func TestCheckSensitiveResources_emptyDirIsHidden(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(home, ".terraform.d"), 0o700); err != nil {
 		t.Fatal(err)
@@ -126,6 +131,7 @@ func TestCheckSensitiveResources_emptyDirIsHidden(t *testing.T) {
 
 // The generic pass must not duplicate the hand-written checks.
 func TestCheckSensitiveResources_noOverlapWithDedicatedChecks(t *testing.T) {
+	t.Parallel()
 	results := (&Checker{HomeDir: t.TempDir()}).checkSensitiveResources()
 	for _, r := range results {
 		for _, id := range dedicatedResourceKeys {
@@ -138,6 +144,7 @@ func TestCheckSensitiveResources_noOverlapWithDedicatedChecks(t *testing.T) {
 
 // An explicitly allowed key must be declassified like any other check.
 func TestRun_sensitiveResource_declassifiedByAllow(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	if err := os.WriteFile(filepath.Join(home, ".pgpass"), []byte("host:5432:db:user:pw\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -156,6 +163,7 @@ func TestRun_sensitiveResource_declassifiedByAllow(t *testing.T) {
 // A socket is judged by connect(2), not by size: every socket has size 0, so
 // the size test alone would report a live session bus as hidden.
 func TestResourceExposed_socket(t *testing.T) {
+	t.Parallel()
 	dir, err := os.MkdirTemp("", "inner-sock-")
 	if err != nil {
 		t.Fatal(err)
@@ -189,6 +197,7 @@ func TestResourceExposed_socket(t *testing.T) {
 }
 
 func TestCheckSensitiveResources_runtimeKeysAreHighSeverity(t *testing.T) {
+	t.Parallel()
 	results := (&Checker{HomeDir: t.TempDir(), UID: noSuchUID}).checkSensitiveResources()
 	for _, key := range []string{"session-bus", "systemd-user", "ssh-agent", "gpg-agent"} {
 		r, ok := resultByID(results, key)
@@ -206,18 +215,23 @@ func TestCheckSensitiveResources_runtimeKeysAreHighSeverity(t *testing.T) {
 // (Maven refuses an empty file): verify must read the placeholder as hidden,
 // and a real settings file as exposed.
 func TestCheckSensitiveResources_mavenPlaceholderIsHidden(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	settings := filepath.Join(home, ".m2", "settings.xml")
-	os.MkdirAll(filepath.Dir(settings), 0o700) //nolint:errcheck
+	if err := os.MkdirAll(filepath.Dir(settings), 0o700); err != nil {
+		t.Fatal(err)
+	}
 
-	os.WriteFile(settings, []byte("<settings/>\n"), 0o444) //nolint:errcheck
+	testutil.WriteFile(t, settings, []byte("<settings/>\n"), 0o444)
 	r, _ := resultByID((&Checker{HomeDir: home, UID: noSuchUID}).checkSensitiveResources(), "maven-settings")
 	if !r.Passed {
 		t.Errorf("the placeholder was reported as exposed: %s", r.Detail)
 	}
 
-	os.Chmod(settings, 0o644)                                                                                                //nolint:errcheck
-	os.WriteFile(settings, []byte("<settings><servers><server><password>x</password></server></servers></settings>"), 0o644) //nolint:errcheck
+	if err := os.Chmod(settings, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testutil.WriteFile(t, settings, []byte("<settings><servers><server><password>x</password></server></servers></settings>"), 0o644)
 	r, _ = resultByID((&Checker{HomeDir: home, UID: noSuchUID}).checkSensitiveResources(), "maven-settings")
 	if r.Passed {
 		t.Error("a real settings.xml was reported as hidden")

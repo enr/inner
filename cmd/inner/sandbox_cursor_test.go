@@ -1,8 +1,11 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -128,6 +131,9 @@ func TestPrepareCursorConfig_missingAuth_returnsError(t *testing.T) {
 	if err == nil {
 		cleanup()
 		t.Fatal("expected error for missing auth.json, got nil")
+	}
+	if !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "auth.json") {
+		t.Errorf("err = %v, want a not-exist error about auth.json", err)
 	}
 }
 

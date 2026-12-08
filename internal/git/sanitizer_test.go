@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/enr/inner/internal/config"
+	"github.com/enr/inner/internal/testutil"
 )
 
 // sampleGitconfig is a realistic gitconfig used as fixture across tests.
@@ -26,6 +27,7 @@ const sampleGitconfig = `[user]
 // ── Process: strip entire section ────────────────────────────────────────────
 
 func TestProcess_stripSection_removes(t *testing.T) {
+	t.Parallel()
 	out := Process(sampleGitconfig, []string{"credential"}, nil)
 	if strings.Contains(out, "[credential]") {
 		t.Errorf("expected [credential] to be stripped, got:\n%s", out)
@@ -36,6 +38,7 @@ func TestProcess_stripSection_removes(t *testing.T) {
 }
 
 func TestProcess_stripSection_preservesOthers(t *testing.T) {
+	t.Parallel()
 	out := Process(sampleGitconfig, []string{"credential"}, nil)
 	if !strings.Contains(out, "[user]") {
 		t.Errorf("expected [user] section to be preserved, got:\n%s", out)
@@ -46,6 +49,7 @@ func TestProcess_stripSection_preservesOthers(t *testing.T) {
 }
 
 func TestProcess_stripSection_nonExistent(t *testing.T) {
+	t.Parallel()
 	out := Process(sampleGitconfig, []string{"nonexistent"}, nil)
 	if out != Process(sampleGitconfig, nil, nil) {
 		t.Error("stripping a non-existent section should be a no-op")
@@ -53,6 +57,7 @@ func TestProcess_stripSection_nonExistent(t *testing.T) {
 }
 
 func TestProcess_stripSection_multiple(t *testing.T) {
+	t.Parallel()
 	out := Process(sampleGitconfig, []string{"credential", "push"}, nil)
 	if strings.Contains(out, "[credential]") || strings.Contains(out, "[push]") {
 		t.Errorf("expected both sections stripped, got:\n%s", out)
@@ -65,6 +70,7 @@ func TestProcess_stripSection_multiple(t *testing.T) {
 // ── Process: strip specific key ───────────────────────────────────────────────
 
 func TestProcess_stripKey_removesKey(t *testing.T) {
+	t.Parallel()
 	out := Process(sampleGitconfig, []string{"core.hooksPath"}, nil)
 	if strings.Contains(out, "hooksPath") {
 		t.Errorf("expected hooksPath to be stripped, got:\n%s", out)
@@ -72,6 +78,7 @@ func TestProcess_stripKey_removesKey(t *testing.T) {
 }
 
 func TestProcess_stripKey_preservesSection(t *testing.T) {
+	t.Parallel()
 	out := Process(sampleGitconfig, []string{"core.hooksPath"}, nil)
 	if !strings.Contains(out, "[core]") {
 		t.Errorf("expected [core] section to remain, got:\n%s", out)
@@ -82,6 +89,7 @@ func TestProcess_stripKey_preservesSection(t *testing.T) {
 }
 
 func TestProcess_stripKey_caseInsensitive(t *testing.T) {
+	t.Parallel()
 	// "core.HOOKSPATH" should match "hooksPath"
 	out := Process(sampleGitconfig, []string{"core.HOOKSPATH"}, nil)
 	if strings.Contains(out, "hooksPath") {
@@ -90,6 +98,7 @@ func TestProcess_stripKey_caseInsensitive(t *testing.T) {
 }
 
 func TestProcess_stripKey_nonExistentKey(t *testing.T) {
+	t.Parallel()
 	before := Process(sampleGitconfig, nil, nil)
 	after := Process(sampleGitconfig, []string{"core.nonexistent"}, nil)
 	if before != after {
@@ -100,6 +109,7 @@ func TestProcess_stripKey_nonExistentKey(t *testing.T) {
 // ── Process: overrides ────────────────────────────────────────────────────────
 
 func TestProcess_override_updatesExistingKey(t *testing.T) {
+	t.Parallel()
 	out := Process(sampleGitconfig, nil, map[string]string{"push.default": "nothing"})
 	if !strings.Contains(out, "nothing") {
 		t.Errorf("expected push.default to be 'nothing', got:\n%s", out)
@@ -110,6 +120,7 @@ func TestProcess_override_updatesExistingKey(t *testing.T) {
 }
 
 func TestProcess_override_addsKeyToExistingSection(t *testing.T) {
+	t.Parallel()
 	out := Process(sampleGitconfig, nil, map[string]string{"push.autosetuprebase": "always"})
 	if !strings.Contains(out, "[push]") {
 		t.Errorf("expected [push] section, got:\n%s", out)
@@ -127,6 +138,7 @@ func TestProcess_override_addsKeyToExistingSection(t *testing.T) {
 }
 
 func TestProcess_override_createsNewSection(t *testing.T) {
+	t.Parallel()
 	out := Process(sampleGitconfig, nil, map[string]string{"alias.st": "status"})
 	if !strings.Contains(out, "[alias]") {
 		t.Errorf("expected [alias] section to be created, got:\n%s", out)
@@ -137,6 +149,7 @@ func TestProcess_override_createsNewSection(t *testing.T) {
 }
 
 func TestProcess_override_caseInsensitiveSection(t *testing.T) {
+	t.Parallel()
 	out := Process(sampleGitconfig, nil, map[string]string{"PUSH.default": "nothing"})
 	if strings.Contains(out, "current") {
 		t.Errorf("expected push.default replaced (case-insensitive), got:\n%s", out)
@@ -144,6 +157,7 @@ func TestProcess_override_caseInsensitiveSection(t *testing.T) {
 }
 
 func TestProcess_overrideEscapesValueInjection(t *testing.T) {
+	t.Parallel()
 	out := Process("", nil, map[string]string{
 		"user.name": "alice\n[core]\n\thooksPath = /tmp/evil",
 	})
@@ -159,15 +173,15 @@ func TestProcess_overrideEscapesValueInjection(t *testing.T) {
 	}
 }
 
-// TestProcess_overrideQuotesCarriageReturn reproduces issue #7: the quoting
-// switch had a `\r` case that emitted the literal `\n` escape (copy-pasted
-// from the `\n` case above it), silently turning a CR into a newline escape.
-// git's own config parser has no `\r` escape at all — a value containing the
+// TestProcess_overrideQuotesCarriageReturn: a CR in a value must not be
+// turned into a `\n` newline escape. git's own config parser has no `\r`
+// escape at all — a value containing the
 // two-char sequence `\` `r` is a fatal "bad config line" — so the fix must not
 // just swap in a `\r` escape either; it must emit a raw CR byte inside the
 // quotes, matching what `git config` itself writes (verified below against
 // the real git binary, when available).
 func TestProcess_overrideQuotesCarriageReturn(t *testing.T) {
+	t.Parallel()
 	out := Process("", nil, map[string]string{
 		"user.name": "alice\rbob",
 	})
@@ -199,6 +213,7 @@ func TestProcess_overrideQuotesCarriageReturn(t *testing.T) {
 }
 
 func TestProcess_overrideSkipsUnsafeKey(t *testing.T) {
+	t.Parallel()
 	out := Process("", nil, map[string]string{
 		"user.name\n[core]\n\thooksPath": "/tmp/evil",
 	})
@@ -211,6 +226,7 @@ func TestProcess_overrideSkipsUnsafeKey(t *testing.T) {
 // ── Process: combined operations ──────────────────────────────────────────────
 
 func TestProcess_stripAndOverride(t *testing.T) {
+	t.Parallel()
 	out := Process(sampleGitconfig,
 		[]string{"credential"},
 		map[string]string{"push.default": "nothing"},
@@ -226,6 +242,7 @@ func TestProcess_stripAndOverride(t *testing.T) {
 // ── Process: edge cases ───────────────────────────────────────────────────────
 
 func TestProcess_emptyInput(t *testing.T) {
+	t.Parallel()
 	out := Process("", nil, nil)
 	if strings.TrimSpace(out) != "" {
 		t.Errorf("expected empty output for empty input, got: %q", out)
@@ -233,6 +250,7 @@ func TestProcess_emptyInput(t *testing.T) {
 }
 
 func TestProcess_noOp(t *testing.T) {
+	t.Parallel()
 	out := Process(sampleGitconfig, nil, nil)
 	// Output must be non-empty and contain the original sections.
 	if !strings.Contains(out, "[user]") || !strings.Contains(out, "[core]") {
@@ -241,6 +259,7 @@ func TestProcess_noOp(t *testing.T) {
 }
 
 func TestProcess_subsectionPreserved(t *testing.T) {
+	t.Parallel()
 	input := `[remote "origin"]
 	url = https://github.com/user/repo.git
 [remote "upstream"]
@@ -254,6 +273,7 @@ func TestProcess_subsectionPreserved(t *testing.T) {
 }
 
 func TestProcess_override_twoPartKeyLeavesSubsectionsAlone(t *testing.T) {
+	t.Parallel()
 	// [remote "origin"] and [remote "upstream"] are not [remote]: an override
 	// of "remote.url" must not touch either of them (git itself would write a
 	// separate [remote] section for it).
@@ -284,10 +304,11 @@ func gitGet(t *testing.T, content, key string) (string, error) {
 	return strings.TrimRight(string(out), "\n"), err
 }
 
-// A three-part key ("url.<base>.insteadOf") names a subsection. It used to be
-// written as "[url]" plus a line git refuses to parse, which broke every git
-// command in the sandbox.
+// A three-part key ("url.<base>.insteadOf") names a subsection: it must be
+// written as [url "<base>"], since "[url]" plus a dotted line is a config git
+// refuses to parse, which would break every git command in the sandbox.
 func TestProcess_override_threePartKey(t *testing.T) {
+	t.Parallel()
 	out := Process("[user]\n\tname = x\n", nil, map[string]string{
 		"url.https://github.com/.insteadOf": "git@github.com:",
 	})
@@ -304,6 +325,7 @@ func TestProcess_override_threePartKey(t *testing.T) {
 }
 
 func TestProcess_override_targetsOneSubsection(t *testing.T) {
+	t.Parallel()
 	input := `[remote "origin"]
 	url = https://github.com/user/repo.git
 [remote "upstream"]
@@ -321,6 +343,7 @@ func TestProcess_override_targetsOneSubsection(t *testing.T) {
 // git reads the last value of a key, and a section may appear more than once:
 // the override must be the only value left.
 func TestProcess_override_repeatedSection(t *testing.T) {
+	t.Parallel()
 	input := "[push]\n\tdefault = current\n[user]\n\tname = x\n[push]\n\tdefault = simple\n"
 	out := Process(input, nil, map[string]string{"push.default": "nothing"})
 	if got, err := gitGet(t, out, "push.default"); err != nil || got != "nothing" {
@@ -329,6 +352,7 @@ func TestProcess_override_repeatedSection(t *testing.T) {
 }
 
 func TestProcess_override_subsectionQuoted(t *testing.T) {
+	t.Parallel()
 	out := Process("", nil, map[string]string{`branch.we"ird\\name.remote`: "origin"})
 	if got, err := gitGet(t, out, `branch.we"ird\\name.remote`); err != nil || got != "origin" {
 		t.Errorf("got %q (err %v), want origin\n%s", got, err, out)
@@ -336,6 +360,7 @@ func TestProcess_override_subsectionQuoted(t *testing.T) {
 }
 
 func TestProcess_stripKey_threePartOnlyThatSubsection(t *testing.T) {
+	t.Parallel()
 	input := `[credential "https://github.com"]
 	helper = store
 [credential "https://example.com"]
@@ -351,6 +376,7 @@ func TestProcess_stripKey_threePartOnlyThatSubsection(t *testing.T) {
 }
 
 func TestProcess_override_singleInstanceSection_stillApplied(t *testing.T) {
+	t.Parallel()
 	// Overrides on sections that appear exactly once must still work.
 	out := Process(sampleGitconfig, nil, map[string]string{"push.default": "nothing"})
 	if !strings.Contains(out, "nothing") {
@@ -359,6 +385,7 @@ func TestProcess_override_singleInstanceSection_stillApplied(t *testing.T) {
 }
 
 func TestProcess_trailingNewline(t *testing.T) {
+	t.Parallel()
 	out := Process(sampleGitconfig, nil, nil)
 	if !strings.HasSuffix(out, "\n") {
 		t.Errorf("output should end with a newline, got: %q", out)
@@ -372,6 +399,7 @@ func TestProcess_trailingNewline(t *testing.T) {
 // ── SanitizeFrom ─────────────────────────────────────────────────────────────
 
 func TestSanitizeFrom_createsFile(t *testing.T) {
+	t.Parallel()
 	src := writeFixture(t, sampleGitconfig)
 	cfg := &config.GitConfig{StripSections: []string{"credential"}}
 
@@ -379,7 +407,7 @@ func TestSanitizeFrom_createsFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SanitizeFrom: %v", err)
 	}
-	defer os.RemoveAll(filepath.Dir(path))
+	t.Cleanup(func() { os.RemoveAll(filepath.Dir(path)) })
 
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("temp file not created: %v", err)
@@ -387,6 +415,7 @@ func TestSanitizeFrom_createsFile(t *testing.T) {
 }
 
 func TestSanitizeFrom_contentIsProcessed(t *testing.T) {
+	t.Parallel()
 	src := writeFixture(t, sampleGitconfig)
 	cfg := &config.GitConfig{
 		StripSections: []string{"credential"},
@@ -397,7 +426,7 @@ func TestSanitizeFrom_contentIsProcessed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SanitizeFrom: %v", err)
 	}
-	defer os.RemoveAll(filepath.Dir(path))
+	t.Cleanup(func() { os.RemoveAll(filepath.Dir(path)) })
 
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -414,21 +443,23 @@ func TestSanitizeFrom_contentIsProcessed(t *testing.T) {
 }
 
 func TestSanitizeFrom_missingSourceProducesEmptyFile(t *testing.T) {
+	t.Parallel()
 	cfg := &config.GitConfig{}
 
 	path, err := SanitizeFrom([]string{"/nonexistent/path/gitconfig-xyz"}, cfg, "/sandbox/git")
 	if err != nil {
 		t.Fatalf("expected no error for missing source, got: %v", err)
 	}
-	defer os.RemoveAll(filepath.Dir(path))
+	t.Cleanup(func() { os.RemoveAll(filepath.Dir(path)) })
 
-	data, _ := os.ReadFile(path)
+	data := testutil.ReadFile(t, path)
 	if strings.TrimSpace(string(data)) != "" {
 		t.Errorf("expected empty file for missing source, got: %q", string(data))
 	}
 }
 
 func TestSanitizeFrom_tempFileIsReadable(t *testing.T) {
+	t.Parallel()
 	src := writeFixture(t, sampleGitconfig)
 	cfg := &config.GitConfig{}
 
@@ -436,7 +467,7 @@ func TestSanitizeFrom_tempFileIsReadable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SanitizeFrom: %v", err)
 	}
-	defer os.RemoveAll(filepath.Dir(path))
+	t.Cleanup(func() { os.RemoveAll(filepath.Dir(path)) })
 
 	if _, err := os.ReadFile(path); err != nil {
 		t.Errorf("temp file not readable: %v", err)
@@ -461,6 +492,7 @@ func writeFixture(t *testing.T, content string) string {
 // ── internal parser tests ─────────────────────────────────────────────────────
 
 func TestParseSectionName(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		line string
 		name string
@@ -477,15 +509,18 @@ func TestParseSectionName(t *testing.T) {
 		{"[unclosed", "", false},
 	}
 	for _, c := range cases {
-		name, ok := parseSectionName(c.line)
-		if ok != c.ok || name != c.name {
-			t.Errorf("parseSectionName(%q) = (%q, %v), want (%q, %v)",
-				c.line, name, ok, c.name, c.ok)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			name, ok := parseSectionName(c.line)
+			if ok != c.ok || name != c.name {
+				t.Errorf("parseSectionName(%q) = (%q, %v), want (%q, %v)",
+					c.line, name, ok, c.name, c.ok)
+			}
+		})
 	}
 }
 
 func TestParseKeyName(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		line string
 		key  string
@@ -501,11 +536,13 @@ func TestParseKeyName(t *testing.T) {
 		{"no-equals-sign", "", false},
 	}
 	for _, c := range cases {
-		key, ok := parseKeyName(c.line)
-		if ok != c.ok || key != c.key {
-			t.Errorf("parseKeyName(%q) = (%q, %v), want (%q, %v)",
-				c.line, key, ok, c.key, c.ok)
-		}
+		t.Run(c.line, func(t *testing.T) {
+			key, ok := parseKeyName(c.line)
+			if ok != c.ok || key != c.key {
+				t.Errorf("parseKeyName(%q) = (%q, %v), want (%q, %v)",
+					c.line, key, ok, c.key, c.ok)
+			}
+		})
 	}
 }
 
@@ -538,12 +575,12 @@ func sanitizeFiles(t *testing.T, files map[string]string, sources []string, cfg 
 	// Move the result to out so includeIf paths (rewritten to out) resolve.
 	entries, _ := os.ReadDir(filepath.Dir(path))
 	for _, e := range entries {
-		data, _ := os.ReadFile(filepath.Join(filepath.Dir(path), e.Name()))
+		data := testutil.ReadFile(t, filepath.Join(filepath.Dir(path), e.Name()))
 		if err := os.WriteFile(filepath.Join(out, e.Name()), data, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	data, _ := os.ReadFile(filepath.Join(out, MainFile))
+	data := testutil.ReadFile(t, filepath.Join(out, MainFile))
 	return out, string(data)
 }
 
@@ -561,6 +598,7 @@ func gitGetFile(t *testing.T, dir, key string, extra ...string) string {
 // git reads ~/.config/git/config before ~/.gitconfig; with GIT_CONFIG_GLOBAL
 // set it reads neither, so both must end up in the sanitized file.
 func TestSanitizeFrom_readsXDGAndHomeConfig(t *testing.T) {
+	t.Parallel()
 	dir, out := sanitizeFiles(t, map[string]string{
 		"xdg/git/config":  "[user]\n\tname = From XDG\n\temail = xdg@example.com\n",
 		"home/.gitconfig": "[user]\n\temail = home@example.com\n",
@@ -575,6 +613,7 @@ func TestSanitizeFrom_readsXDGAndHomeConfig(t *testing.T) {
 
 // A credential helper kept in an included file must be stripped too.
 func TestSanitizeFrom_includeInlinedAndStripped(t *testing.T) {
+	t.Parallel()
 	dir, out := sanitizeFiles(t, map[string]string{
 		".gitconfig":       "[user]\n\tname = x\n[include]\n\tpath = .gitconfig.local\n",
 		".gitconfig.local": "[credential]\n\thelper = store\n[include]\n\tpath = nested/more\n",
@@ -590,6 +629,7 @@ func TestSanitizeFrom_includeInlinedAndStripped(t *testing.T) {
 
 // An override wins over a value an included file sets after it.
 func TestSanitizeFrom_overrideWinsOverInclude(t *testing.T) {
+	t.Parallel()
 	dir, out := sanitizeFiles(t, map[string]string{
 		".gitconfig": "[push]\n\tdefault = simple\n[include]\n\tpath = extra\n",
 		"extra":      "[push]\n\tdefault = current\n",
@@ -602,15 +642,19 @@ func TestSanitizeFrom_overrideWinsOverInclude(t *testing.T) {
 // includeIf is conditional, so its target is copied, sanitized, next to the
 // main file and the path rewritten; the condition keeps working.
 func TestSanitizeFrom_includeIfCopiedAndStripped(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not on PATH")
+	}
 	repo := t.TempDir()
-	if err := exec.Command("git", "init", "-q", repo).Run(); err != nil {
-		t.Skip("git init failed")
+	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
 	}
 	dir, out := sanitizeFiles(t, map[string]string{
 		".gitconfig": "[user]\n\temail = me@home\n[includeIf \"gitdir:" + repo + "/\"]\n\tpath = work.inc\n",
 		"work.inc":   "[user]\n\temail = me@work\n[credential]\n\thelper = store\n",
 	}, []string{".gitconfig"}, &config.GitConfig{StripSections: []string{"credential"}})
-	inc, _ := os.ReadFile(filepath.Join(dir, "include-0.config"))
+	inc := testutil.ReadFile(t, filepath.Join(dir, "include-0.config"))
 	if strings.Contains(string(inc), "helper") {
 		t.Errorf("credential helper survived in the includeIf copy:\n%s", inc)
 	}

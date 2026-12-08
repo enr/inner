@@ -105,7 +105,7 @@ func (l *Loader) autoProfilePath(nameOrPath string) (string, error) {
 				return absOr(candidate), nil
 			}
 		}
-		return "", fmt.Errorf("profile file not found: %s", nameOrPath)
+		return "", ProfileNotFoundf("profile file not found: %s", nameOrPath)
 	}
 	if err := ValidateProfileName(nameOrPath); err != nil {
 		return "", err
@@ -117,7 +117,7 @@ func (l *Loader) autoProfilePath(nameOrPath string) (string, error) {
 	}
 	path := l.ProfilePath(nameOrPath)
 	if _, err := os.Stat(path); err != nil {
-		return "", fmt.Errorf("profile %q not found at %s", nameOrPath, path)
+		return "", ProfileNotFoundf("profile %q not found at %s", nameOrPath, path)
 	}
 	return absOr(path), nil
 }

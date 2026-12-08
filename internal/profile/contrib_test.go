@@ -32,8 +32,8 @@ func copyFile(t *testing.T, src, dst string) {
 	}
 }
 
-// TestContribProfile_node22_validatesCleanly is a regression guard for
-// contrib/profiles/node-22.toml (added in T8, docs/tasks/java-pinning.md):
+// TestContribProfile_node22_validatesCleanly guards
+// contrib/profiles/node-22.toml (task T8 in docs/tasks/java-pinning.md):
 // with its base profile ("shell", a built-in profile) available and with
 // its mount directories (~/.npm, ~/.npm-global) actually present on the
 // host — the two things profile.Validate treats as errors rather than
@@ -69,10 +69,9 @@ func TestContribProfile_node22_validatesCleanly(t *testing.T) {
 	}
 }
 
-// TestContribProfile_java21_validatesCleanly is the same regression guard as
+// TestContribProfile_java21_validatesCleanly is the same guard as
 // TestContribProfile_node22_validatesCleanly, for contrib/profiles/java-21.toml
-// (T6). It was previously verified only with an ad hoc script; this makes the
-// check permanent.
+// (task T6 in docs/tasks/java-pinning.md).
 func TestContribProfile_java21_validatesCleanly(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

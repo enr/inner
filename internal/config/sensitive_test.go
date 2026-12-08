@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -79,6 +80,7 @@ var wellKnownSecretPaths = []string{
 }
 
 func TestSensitiveResources_coverWellKnownSecrets(t *testing.T) {
+	t.Parallel()
 	const home = "/home/tester"
 	resources := SensitiveResources(home, "1000")
 
@@ -100,6 +102,7 @@ func TestSensitiveResources_coverWellKnownSecrets(t *testing.T) {
 // hatch. The history keys are the deliberate exception: nothing legitimately
 // needs the host's shell or REPL history inside a sandbox.
 func TestSensitiveResources_keysAreDeclassifiable(t *testing.T) {
+	t.Parallel()
 	nonDeclassifiable := []string{"bash-history", "zsh-history", "shell-history"}
 	for _, r := range SensitiveResources("/home/tester", "1000") {
 		if slices.Contains(nonDeclassifiable, r.Key) {
@@ -114,6 +117,7 @@ func TestSensitiveResources_keysAreDeclassifiable(t *testing.T) {
 // A key that un-hides a readable secret must be listed in CredentialAllowKeys,
 // which is what makes "network + credentials" reportable by the validator.
 func TestSensitiveResources_credentialKeysListed(t *testing.T) {
+	t.Parallel()
 	// Keys whose resource is not a readable secret file/dir on its own.
 	notCredentials := append([]string{"bash-history", "zsh-history", "shell-history"}, HostPrivilegeAllowKeys...)
 	for _, r := range SensitiveResources("/home/tester", "1000") {
@@ -142,6 +146,7 @@ var wellKnownRuntimeSockets = []string{
 }
 
 func TestSensitiveResources_coverRuntimeSockets(t *testing.T) {
+	t.Parallel()
 	resources := SensitiveResources("/home/tester", "1000")
 	paths := make([]string, 0, len(resources))
 	for _, r := range resources {
@@ -159,6 +164,7 @@ func TestSensitiveResources_coverRuntimeSockets(t *testing.T) {
 // both the "network + credentials" warning and the remote-profile hardening
 // know about it; and every host-privilege key must be a valid allow key.
 func TestHostPrivilegeAllowKeys(t *testing.T) {
+	t.Parallel()
 	for _, key := range HostPrivilegeAllowKeys {
 		if !slices.Contains(ValidAllowKeys, key) {
 			t.Errorf("host-privilege key %q is not in ValidAllowKeys", key)
@@ -170,6 +176,7 @@ func TestHostPrivilegeAllowKeys(t *testing.T) {
 }
 
 func TestHidePlaceholder(t *testing.T) {
+	t.Parallel()
 	for _, r := range SensitiveResources("/home/tester", "1000") {
 		got := HidePlaceholder(r)
 		want := ""
@@ -186,6 +193,7 @@ func TestHidePlaceholder(t *testing.T) {
 }
 
 func TestAllowKeyEnabled(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		allow []string
 		key   string
@@ -199,9 +207,11 @@ func TestAllowKeyEnabled(t *testing.T) {
 		{nil, "ssh-agent", false},
 	}
 	for _, tc := range cases {
-		if got := AllowKeyEnabled(tc.allow, tc.key); got != tc.want {
-			t.Errorf("AllowKeyEnabled(%v, %q) = %v, want %v", tc.allow, tc.key, got, tc.want)
-		}
+		t.Run(fmt.Sprint(tc.allow), func(t *testing.T) {
+			if got := AllowKeyEnabled(tc.allow, tc.key); got != tc.want {
+				t.Errorf("AllowKeyEnabled(%v, %q) = %v, want %v", tc.allow, tc.key, got, tc.want)
+			}
+		})
 	}
 }
 

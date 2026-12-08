@@ -7,6 +7,7 @@ import (
 )
 
 func TestParseConfig(t *testing.T) {
+	t.Parallel()
 	text := `# comment
 [core]
 	bare = false
@@ -48,14 +49,16 @@ two
 		{"alias", "", "long", "one two"},
 	}
 	for _, c := range cases {
-		e, ok := get(c.section, c.sub, c.key)
-		if !ok {
-			t.Errorf("%s.%s.%s: missing", c.section, c.sub, c.key)
-			continue
-		}
-		if e.value != c.want {
-			t.Errorf("%s.%s.%s = %q, want %q", c.section, c.sub, c.key, e.value, c.want)
-		}
+		t.Run(c.section, func(t *testing.T) {
+			e, ok := get(c.section, c.sub, c.key)
+			if !ok {
+				t.Errorf("%s.%s.%s: missing", c.section, c.sub, c.key)
+				return
+			}
+			if e.value != c.want {
+				t.Errorf("%s.%s.%s = %q, want %q", c.section, c.sub, c.key, e.value, c.want)
+			}
+		})
 	}
 
 	fsm, ok := get("core", "", "fsmonitor")
@@ -65,6 +68,7 @@ two
 }
 
 func TestReadConfigChain_followsIncludes(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	root := filepath.Join(dir, "config")
 	write(t, root, "[include]\n\tpath = sub/a.inc\n[includeIf \"onbranch:x\"]\n\tpath = /abs/missing.inc\n")

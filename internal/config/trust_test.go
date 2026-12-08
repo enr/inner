@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/enr/inner/internal/testutil"
 )
 
 // trustFixture is a user config dir with a "safe" profile and a project
@@ -15,16 +17,17 @@ func trustFixture(t *testing.T) (l *Loader, warn *bytes.Buffer, project string) 
 	root := t.TempDir()
 	userDir := filepath.Join(root, "user")
 	project = filepath.Join(root, "project")
-	writeFile(t, filepath.Join(userDir, "profiles", "safe.toml"), "name = \"safe\"\n")
-	writeFile(t, filepath.Join(project, "inner.toml"), "log_dir = \"/tmp/planted\"\ndefault_profile = \"planted\"\n")
-	writeFile(t, filepath.Join(project, ".config", "inner", "profiles", "planted.toml"), "name = \"planted\"\n[env]\ninherit_all = true\n")
-	writeFile(t, filepath.Join(project, ".config", "inner", "profiles", "safe.toml"), "name = \"shadow\"\n[env]\ninherit_all = true\n")
+	testutil.WriteProfile(t, userDir, "safe", "name = \"safe\"\n")
+	testutil.WriteText(t, filepath.Join(project, "inner.toml"), "log_dir = \"/tmp/planted\"\ndefault_profile = \"planted\"\n")
+	testutil.WriteText(t, filepath.Join(project, ".config", "inner", "profiles", "planted.toml"), "name = \"planted\"\n[env]\ninherit_all = true\n")
+	testutil.WriteText(t, filepath.Join(project, ".config", "inner", "profiles", "safe.toml"), "name = \"shadow\"\n[env]\ninherit_all = true\n")
 	warn = &bytes.Buffer{}
 	l = &Loader{Dir: userDir, WorkDir: project, RequireTrust: true, Warn: warn}
 	return l, warn, project
 }
 
 func TestTrust_untrustedProjectConfigIsIgnored(t *testing.T) {
+	t.Parallel()
 	l, warn, _ := trustFixture(t)
 	g, err := l.LoadEffectiveGlobal()
 	if err != nil {
@@ -44,6 +47,7 @@ func TestTrust_untrustedProjectConfigIsIgnored(t *testing.T) {
 }
 
 func TestTrust_untrustedProjectConfigIsRefusedWhenAsked(t *testing.T) {
+	t.Parallel()
 	l, warn, project := trustFixture(t)
 	l.RefuseUntrustedConfig = true
 	// Skipping inner.toml would fall back to the "default" profile instead of
@@ -58,6 +62,7 @@ func TestTrust_untrustedProjectConfigIsRefusedWhenAsked(t *testing.T) {
 }
 
 func TestTrust_untrustedProjectProfileIsRefused(t *testing.T) {
+	t.Parallel()
 	l, _, _ := trustFixture(t)
 	// The project profile shadows the user's "safe" by name: refused, not
 	// silently loaded and not silently replaced.
@@ -70,6 +75,7 @@ func TestTrust_untrustedProjectProfileIsRefused(t *testing.T) {
 }
 
 func TestTrust_approvedThenChanged(t *testing.T) {
+	t.Parallel()
 	l, _, project := trustFixture(t)
 	cfg := filepath.Join(project, "inner.toml")
 	planted := filepath.Join(project, ".config", "inner", "profiles", "planted.toml")
@@ -88,21 +94,22 @@ func TestTrust_approvedThenChanged(t *testing.T) {
 	}
 
 	// A change — what a sandbox writing the workdir would do — withdraws it.
-	writeFile(t, planted, "name = \"planted\"\n[env]\ninherit_all = true\n# changed\n")
+	testutil.WriteText(t, planted, "name = \"planted\"\n[env]\ninherit_all = true\n# changed\n")
 	if _, err := l.Build(""); err == nil {
 		t.Fatal("changed profile still trusted")
 	}
-	writeFile(t, cfg, "default_profile = \"other\"\n")
+	testutil.WriteText(t, cfg, "default_profile = \"other\"\n")
 	if g, _ := l.LoadEffectiveGlobal(); g.DefaultProfile != "" {
 		t.Fatalf("changed config still applied: %+v", g)
 	}
 }
 
 func TestTrust_userFilesNeedNoApproval(t *testing.T) {
+	t.Parallel()
 	l, _, _ := trustFixture(t)
 	// The user's own profiles and config are never subject to trust, even when
 	// the working directory contains the user config dir.
-	writeFile(t, filepath.Join(l.Dir, "config.toml"), "default_profile = \"safe\"\n")
+	testutil.WriteText(t, filepath.Join(l.Dir, "config.toml"), "default_profile = \"safe\"\n")
 	l.WorkDir = filepath.Dir(l.Dir)
 	rc, err := l.Build("")
 	if err != nil {
@@ -114,9 +121,10 @@ func TestTrust_userFilesNeedNoApproval(t *testing.T) {
 }
 
 func TestTrust_exemptDownloadedProfile(t *testing.T) {
+	t.Parallel()
 	l, _, project := trustFixture(t)
 	tmp := filepath.Join(project, "inner-profile-1.toml")
-	writeFile(t, tmp, "name = \"remote\"\n")
+	testutil.WriteText(t, tmp, "name = \"remote\"\n")
 	if _, _, err := l.BuildUntrusted(tmp); err == nil {
 		t.Fatal("expected refusal before exemption")
 	}
@@ -127,6 +135,7 @@ func TestTrust_exemptDownloadedProfile(t *testing.T) {
 }
 
 func TestTrust_offInTestConstructors(t *testing.T) {
+	t.Parallel()
 	_, _, project := trustFixture(t)
 	l := NewLoaderWithWorkDir(t.TempDir(), project)
 	if g, _ := l.LoadEffectiveGlobal(); g.DefaultProfile != "planted" {
@@ -135,6 +144,7 @@ func TestTrust_offInTestConstructors(t *testing.T) {
 }
 
 func TestTrust_reportsNewChangedUnchanged(t *testing.T) {
+	t.Parallel()
 	l, _, project := trustFixture(t)
 	cfg := filepath.Join(project, "inner.toml")
 	planted := filepath.Join(project, ".config", "inner", "profiles", "planted.toml")
@@ -149,7 +159,7 @@ func TestTrust_reportsNewChangedUnchanged(t *testing.T) {
 		}
 	}
 
-	writeFile(t, planted, "name = \"planted\"\n# changed\n")
+	testutil.WriteText(t, planted, "name = \"planted\"\n# changed\n")
 	res, err = l.Trust(cfg, planted)
 	if err != nil {
 		t.Fatal(err)
@@ -166,13 +176,14 @@ func TestTrust_reportsNewChangedUnchanged(t *testing.T) {
 // not a project file. It must not be listed (nor offered to `inner trust`)
 // as one, nor loaded a second time as one.
 func TestProjectConfigFiles_skipsUserConfigDir(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	userDir := filepath.Join(home, ".config", "inner")
-	writeFile(t, filepath.Join(userDir, "config.toml"), "default_profile = \"safe\"\n")
+	testutil.WriteText(t, filepath.Join(userDir, "config.toml"), "default_profile = \"safe\"\n")
 	project := filepath.Join(home, "Projects", "app")
-	writeFile(t, filepath.Join(project, "inner.toml"), "log_dir = \"/tmp/x\"\n")
+	testutil.WriteText(t, filepath.Join(project, "inner.toml"), "log_dir = \"/tmp/x\"\n")
 	parent := filepath.Join(home, "Projects", ".config", "inner", "config.toml")
-	writeFile(t, parent, "log_dir = \"/tmp/y\"\n")
+	testutil.WriteText(t, parent, "log_dir = \"/tmp/y\"\n")
 
 	l := &Loader{Dir: userDir, WorkDir: project, RequireTrust: true}
 	files := l.ProjectConfigFiles()

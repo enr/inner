@@ -1,12 +1,14 @@
 package config
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/enr/inner/internal/testutil"
 )
 
 func TestParsePublish(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in   string
 		want PortPublish
@@ -20,18 +22,21 @@ func TestParsePublish(t *testing.T) {
 		{" 9000 ", PortPublish{"127.0.0.1", 9000, 9000}},
 	}
 	for _, c := range cases {
-		got, err := ParsePublish(c.in)
-		if err != nil {
-			t.Errorf("ParsePublish(%q): %v", c.in, err)
-			continue
-		}
-		if got != c.want {
-			t.Errorf("ParsePublish(%q) = %+v, want %+v", c.in, got, c.want)
-		}
+		t.Run(c.in, func(t *testing.T) {
+			got, err := ParsePublish(c.in)
+			if err != nil {
+				t.Errorf("ParsePublish(%q): %v", c.in, err)
+				return
+			}
+			if got != c.want {
+				t.Errorf("ParsePublish(%q) = %+v, want %+v", c.in, got, c.want)
+			}
+		})
 	}
 }
 
 func TestParsePublish_rejects(t *testing.T) {
+	t.Parallel()
 	for _, in := range []string{
 		"", "0", "65536", "http", "localhost:8080", // a name is not an IP literal
 		"1.2.3.4:5:6:7", "::1:8080", "[::1]8080", "8080:abc", "1.2.3:8080",
@@ -43,6 +48,7 @@ func TestParsePublish_rejects(t *testing.T) {
 }
 
 func TestPortPublish_loopback(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]bool{
 		"8080": true, "127.0.0.1:8080": true, "[::1]:8080": true,
 		"0.0.0.0:8080": false, "192.168.1.5:8080": false,
@@ -58,6 +64,7 @@ func TestPortPublish_loopback(t *testing.T) {
 }
 
 func TestAppendPublish_duplicates(t *testing.T) {
+	t.Parallel()
 	list, err := ParsePublishList([]string{"8080", "127.0.0.1:8080"})
 	if err != nil {
 		t.Fatalf("the same entry twice must be accepted once: %v", err)
@@ -75,17 +82,18 @@ func TestAppendPublish_duplicates(t *testing.T) {
 }
 
 func TestBuild_publish(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 [sandbox]
 publish = ["8080"]
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 extends = "base"
 [sandbox]
 publish = ["9000:3000"]
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "bad.toml"), `
+	testutil.WriteProfile(t, dir, "bad", `
 [sandbox]
 publish = ["localhost:80"]
 `)

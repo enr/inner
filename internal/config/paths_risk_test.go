@@ -3,6 +3,7 @@ package config
 import "testing"
 
 func TestPathCoveredBy(t *testing.T) {
+	t.Parallel()
 	prefixes := []string{"/home/tester/.local/bin", "/opt/tools/"}
 	cases := []struct {
 		path string
@@ -18,9 +19,11 @@ func TestPathCoveredBy(t *testing.T) {
 		{"", false},
 	}
 	for _, c := range cases {
-		if got := PathCoveredBy(prefixes, c.path); got != c.want {
-			t.Errorf("PathCoveredBy(%q) = %v, want %v", c.path, got, c.want)
-		}
+		t.Run(c.path, func(t *testing.T) {
+			if got := PathCoveredBy(prefixes, c.path); got != c.want {
+				t.Errorf("PathCoveredBy(%q) = %v, want %v", c.path, got, c.want)
+			}
+		})
 	}
 	if PathCoveredBy(nil, "/anything") {
 		t.Error("an empty prefix list covers nothing")
@@ -31,6 +34,7 @@ func TestPathCoveredBy(t *testing.T) {
 }
 
 func TestIsFilesystemRoot(t *testing.T) {
+	t.Parallel()
 	for _, p := range []string{"/", "//", "/."} {
 		if !IsFilesystemRoot(p) {
 			t.Errorf("IsFilesystemRoot(%q) = false, want true", p)
@@ -44,6 +48,7 @@ func TestIsFilesystemRoot(t *testing.T) {
 }
 
 func TestIsSystemDir(t *testing.T) {
+	t.Parallel()
 	for _, p := range []string{"/usr", "/etc/", "/home", "/root", "/var"} {
 		if !IsSystemDir(p) {
 			t.Errorf("IsSystemDir(%q) = false, want true", p)
@@ -58,6 +63,7 @@ func TestIsSystemDir(t *testing.T) {
 }
 
 func TestCredentialAllowKeys_areValidAllowKeys(t *testing.T) {
+	t.Parallel()
 	// A typo here would silently disable the network+credentials warning.
 	valid := make(map[string]bool, len(ValidAllowKeys))
 	for _, k := range ValidAllowKeys {

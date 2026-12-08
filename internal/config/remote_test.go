@@ -8,6 +8,7 @@ import (
 )
 
 func TestIsURL(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		input string
 		want  bool
@@ -22,13 +23,16 @@ func TestIsURL(t *testing.T) {
 		{"", false},
 	}
 	for _, tt := range tests {
-		if got := IsURL(tt.input); got != tt.want {
-			t.Errorf("IsURL(%q) = %v, want %v", tt.input, got, tt.want)
-		}
+		t.Run(tt.input, func(t *testing.T) {
+			if got := IsURL(tt.input); got != tt.want {
+				t.Errorf("IsURL(%q) = %v, want %v", tt.input, got, tt.want)
+			}
+		})
 	}
 }
 
 func TestFetchURL(t *testing.T) {
+	t.Parallel()
 	fetch := func(t *testing.T, srv *httptest.Server, rawURL string) ([]byte, error) {
 		t.Helper()
 		client := srv.Client()
@@ -86,8 +90,8 @@ func TestFetchURL(t *testing.T) {
 
 	t.Run("error on empty string", func(t *testing.T) {
 		_, err := FetchURL("")
-		if err == nil {
-			t.Fatal("expected error, got nil")
+		if err == nil || !strings.Contains(err.Error(), "only https allowed") {
+			t.Fatalf("err = %v, want an only-https error", err)
 		}
 	})
 

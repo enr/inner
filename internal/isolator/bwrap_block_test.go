@@ -9,6 +9,7 @@ import (
 
 	"github.com/enr/inner/internal/config"
 	"github.com/enr/inner/internal/runtime"
+	"github.com/enr/inner/internal/testutil"
 )
 
 // blockLayout builds a fake root under a temp dir:
@@ -89,6 +90,7 @@ func shimBinds(args []string) []string {
 // ISS-13: rm is shadowed at its canonical path, once, even though it is
 // reachable as both bin/rm and usr/bin/rm.
 func TestBuild_blockedCommandShadowsCanonicalPath(t *testing.T) {
+	t.Parallel()
 	root := blockLayout(t)
 	var warn bytes.Buffer
 	args := cmdArgs(t, blockIsolator(root, &warn), blockConfig(root, "rm"))
@@ -97,11 +99,11 @@ func TestBuild_blockedCommandShadowsCanonicalPath(t *testing.T) {
 	if got := shimBinds(args); len(got) != 1 || got[0] != want {
 		t.Fatalf("shim binds = %v, want [%s]", got, want)
 	}
-	if !hasSeq(args, "--ro-bind", "/tmp/inner-shims-test/rm", want) {
+	if !testutil.HasSeq(args, "--ro-bind", "/tmp/inner-shims-test/rm", want) {
 		t.Errorf("expected the rm shim bound over %s, got %v", want, args)
 	}
 	// The binds come after the read-only root, or the root would cover them.
-	if lastIndexOfSeq(args, "--ro-bind", "/", "/") > lastIndexOfSeq(args, "--ro-bind", "/tmp/inner-shims-test/rm", want) {
+	if testutil.LastIndexSeq(args, "--ro-bind", "/", "/") > testutil.LastIndexSeq(args, "--ro-bind", "/tmp/inner-shims-test/rm", want) {
 		t.Error("shim bind must come after --ro-bind / /")
 	}
 	if warn.Len() != 0 {
@@ -110,6 +112,7 @@ func TestBuild_blockedCommandShadowsCanonicalPath(t *testing.T) {
 }
 
 func TestBuild_blockedCommandOnProfilePath(t *testing.T) {
+	t.Parallel()
 	root := blockLayout(t)
 	args := cmdArgs(t, blockIsolator(root, &bytes.Buffer{}), blockConfig(root, "tool"))
 	if got := shimBinds(args); len(got) != 1 || got[0] != filepath.Join(root, "opt/bin/tool") {
@@ -119,6 +122,7 @@ func TestBuild_blockedCommandOnProfilePath(t *testing.T) {
 
 // A multi-call binary is not shadowed: it would block every other applet.
 func TestBuild_blockedMultiCallBinaryIsNotShadowed(t *testing.T) {
+	t.Parallel()
 	root := blockLayout(t)
 	var warn bytes.Buffer
 	args := cmdArgs(t, blockIsolator(root, &warn), blockConfig(root, "ls"))
@@ -132,6 +136,7 @@ func TestBuild_blockedMultiCallBinaryIsNotShadowed(t *testing.T) {
 
 // The shims run on /bin/sh: shadowing it would break every shim.
 func TestBuild_blockedShellInterpreterIsNotShadowed(t *testing.T) {
+	t.Parallel()
 	root := blockLayout(t)
 	var warn bytes.Buffer
 	args := cmdArgs(t, blockIsolator(root, &warn), blockConfig(root, "dash"))
@@ -144,6 +149,7 @@ func TestBuild_blockedShellInterpreterIsNotShadowed(t *testing.T) {
 }
 
 func TestBuild_blockedCommandMissingOrDirectory(t *testing.T) {
+	t.Parallel()
 	root := blockLayout(t)
 	var warn bytes.Buffer
 	args := cmdArgs(t, blockIsolator(root, &warn), blockConfig(root, "no-such-cmd", "dir"))
@@ -157,6 +163,7 @@ func TestBuild_blockedCommandMissingOrDirectory(t *testing.T) {
 
 // Rewrite shims stay PATH-only: the real binary is what they hand over to.
 func TestBuild_rewriteIsNotBoundOverBinary(t *testing.T) {
+	t.Parallel()
 	root := blockLayout(t)
 	cfg := blockConfig(root)
 	cfg.Noop.Rewrite = map[string]string{"rm": "echo"}
@@ -168,6 +175,7 @@ func TestBuild_rewriteIsNotBoundOverBinary(t *testing.T) {
 
 // A binary whose every name is blocked is shadowed: yum and dnf → dnf-3.
 func TestBuild_blockedAliasesAllBlockedAreShadowed(t *testing.T) {
+	t.Parallel()
 	root := blockLayout(t)
 	var warn bytes.Buffer
 	args := cmdArgs(t, blockIsolator(root, &warn), blockConfig(root, "yum", "dnf"))

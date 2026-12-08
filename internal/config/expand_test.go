@@ -6,10 +6,12 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+
+	"github.com/enr/inner/internal/testutil"
 )
 
 func TestExpandPath(t *testing.T) {
-	home, _ := os.UserHomeDir()
+	home := testutil.TempHome(t)
 
 	cases := []struct {
 		input string
@@ -23,14 +25,16 @@ func TestExpandPath(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		got := ExpandPath(c.input)
-		if got != c.want {
-			t.Errorf("ExpandPath(%q) = %q, want %q", c.input, got, c.want)
-		}
+		t.Run(c.input, func(t *testing.T) {
+			got := ExpandPath(c.input)
+			if got != c.want {
+				t.Errorf("ExpandPath(%q) = %q, want %q", c.input, got, c.want)
+			}
+		})
 	}
 }
 
-func TestExpandPathEnvVar(t *testing.T) {
+func TestExpandPath_envVar_isExpanded(t *testing.T) {
 	t.Setenv("INNER_TEST_VAR", "/some/path")
 	got := ExpandPath("$INNER_TEST_VAR/sub")
 	if got != "/some/path/sub" {
@@ -39,6 +43,7 @@ func TestExpandPathEnvVar(t *testing.T) {
 }
 
 func TestExpandPathUID(t *testing.T) {
+	t.Parallel()
 	uid := strconv.Itoa(os.Getuid())
 
 	cases := []struct {
@@ -49,10 +54,12 @@ func TestExpandPathUID(t *testing.T) {
 		{"/run/user/${UID}/podman.sock", "/run/user/" + uid + "/podman.sock"},
 	}
 	for _, c := range cases {
-		got := ExpandPath(c.input)
-		if got != c.want {
-			t.Errorf("ExpandPath(%q) = %q, want %q", c.input, got, c.want)
-		}
+		t.Run(c.input, func(t *testing.T) {
+			got := ExpandPath(c.input)
+			if got != c.want {
+				t.Errorf("ExpandPath(%q) = %q, want %q", c.input, got, c.want)
+			}
+		})
 	}
 }
 

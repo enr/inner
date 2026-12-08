@@ -2,13 +2,13 @@ package setup
 
 import (
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/enr/inner/internal/config"
+	"github.com/enr/inner/internal/testutil"
 )
 
 // loadEmbeddedProfiles installs the built-in profiles into a temp directory and
@@ -36,12 +36,13 @@ func loadEmbeddedProfiles(t *testing.T) map[string]*config.Profile {
 	return profiles
 }
 
-// TestDefaultProfiles_agentProfilesIsolateHome is the regression guard for the
-// allowlist filesystem model: every built-in profile that drives a coding agent
+// TestDefaultProfiles_agentProfilesIsolateHome guards the allowlist filesystem
+// model: every built-in profile that drives a coding agent
 // must run on an isolated home. Losing this silently would put the agent back on
 // the denylist model, where everything under $HOME that the hide list does not
 // know about stays readable.
 func TestDefaultProfiles_agentProfilesIsolateHome(t *testing.T) {
+	t.Parallel()
 	for name, p := range loadEmbeddedProfiles(t) {
 		if len(p.Capabilities) == 0 {
 			continue // not an agent profile
@@ -63,6 +64,7 @@ func TestDefaultProfiles_agentProfilesIsolateHome(t *testing.T) {
 }
 
 func TestDefaultProfiles_homeModesAreValid(t *testing.T) {
+	t.Parallel()
 	for name, p := range loadEmbeddedProfiles(t) {
 		if p.Sandbox.Home == "" {
 			continue
@@ -74,10 +76,7 @@ func TestDefaultProfiles_homeModesAreValid(t *testing.T) {
 }
 
 func TestDefaultProfiles_homeAllowStaysInsideHome(t *testing.T) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Skip("no home directory on this machine")
-	}
+	home := testutil.TempHome(t)
 	home = filepath.Clean(home)
 	for name, p := range loadEmbeddedProfiles(t) {
 		for _, entry := range p.Sandbox.HomeAllow {

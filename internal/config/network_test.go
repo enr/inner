@@ -11,6 +11,7 @@ import (
 // ── ResolveNetworkMode: the legacy fallback ───────────────────────────────────
 
 func TestResolveNetworkMode(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		sb   SandboxConfig
@@ -34,7 +35,8 @@ func TestResolveNetworkMode(t *testing.T) {
 
 // EffectiveNetworkMode is the RunConfig-side twin of the same fallback: a
 // RunConfig built by hand (tests, older callers) must still report a mode.
-func TestRunConfig_EffectiveNetworkMode(t *testing.T) {
+func TestRunConfig_effectiveNetworkMode(t *testing.T) {
+	t.Parallel()
 	if got := (RunConfig{Network: true}).EffectiveNetworkMode(); got != NetworkFull {
 		t.Errorf("legacy Network=true → %q, want %q", got, NetworkFull)
 	}
@@ -63,6 +65,7 @@ func writeProfile(t *testing.T, dir, name, body string) string {
 // declaring the legacy bool. A naive per-field override leaves the base's mode
 // in place, so a child that wrote network = false silently keeps network access.
 func TestMerge_networkModeAndBoolAcrossExtends(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		base     string
@@ -133,6 +136,7 @@ func TestMerge_networkModeAndBoolAcrossExtends(t *testing.T) {
 // ── loader: an unrecognised mode is refused, never defaulted ──────────────────
 
 func TestBuild_rejectsUnknownNetworkMode(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	profiles := filepath.Join(dir, "profiles")
 	if err := os.MkdirAll(profiles, 0o755); err != nil {
@@ -147,6 +151,7 @@ func TestBuild_rejectsUnknownNetworkMode(t *testing.T) {
 }
 
 func TestBuild_setsNetworkModeAndBoolCoherently(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	profiles := filepath.Join(dir, "profiles")
 	if err := os.MkdirAll(profiles, 0o755); err != nil {
@@ -173,6 +178,7 @@ func TestBuild_setsNetworkModeAndBoolCoherently(t *testing.T) {
 // inherits the destinations Claude Code needs without knowing what they are, and
 // adds its own on top.
 func TestResolveNetworkAllow_capabilityDefaultsAreInherited(t *testing.T) {
+	t.Parallel()
 	sb := SandboxConfig{NetworkAllow: []string{"github.com"}}
 	allow, origins := ResolveNetworkAllow(sb, []string{"claude"})
 
@@ -196,6 +202,7 @@ func TestResolveNetworkAllow_capabilityDefaultsAreInherited(t *testing.T) {
 // before it was found, so pin them — dropping one must be a decision, not a
 // side effect of tidying the list.
 func TestResolveNetworkAllow_claudeCarriesTheEndpointsASessionActuallyUses(t *testing.T) {
+	t.Parallel()
 	allow, _ := ResolveNetworkAllow(SandboxConfig{}, []string{"claude"})
 	for _, host := range []string{
 		"api.anthropic.com",
@@ -214,6 +221,7 @@ func TestResolveNetworkAllow_claudeCarriesTheEndpointsASessionActuallyUses(t *te
 // names the capability, so the broad ones stay opt-in. Both of these are real
 // rows of the vendor's table, deliberately left out; see the comment there.
 func TestResolveNetworkAllow_claudeDoesNotOpenTheBroadThirdPartyHosts(t *testing.T) {
+	t.Parallel()
 	allow, _ := ResolveNetworkAllow(SandboxConfig{}, []string{"claude"})
 	for _, host := range []string{"storage.googleapis.com", "registry.npmjs.org"} {
 		if slices.Contains(allow, host) {
@@ -226,6 +234,7 @@ func TestResolveNetworkAllow_claudeDoesNotOpenTheBroadThirdPartyHosts(t *testing
 // because "the profile also lists it" and "only the capability brings it" call
 // for different edits.
 func TestResolveNetworkAllow_recordsEveryContributingLayer(t *testing.T) {
+	t.Parallel()
 	sb := SandboxConfig{NetworkAllow: []string{"api.anthropic.com"}}
 	allow, origins := ResolveNetworkAllow(sb, []string{"claude"})
 
@@ -241,6 +250,7 @@ func TestResolveNetworkAllow_recordsEveryContributingLayer(t *testing.T) {
 // The effective list is rendered in --dry-run and compared in tests, so it must
 // not depend on the order the profile happened to list its capabilities in.
 func TestResolveNetworkAllow_isDeterministic(t *testing.T) {
+	t.Parallel()
 	sb := SandboxConfig{NetworkAllow: []string{"b.example.com", "a.example.com"}}
 	first, _ := ResolveNetworkAllow(sb, []string{"claude", "gemini"})
 	second, _ := ResolveNetworkAllow(sb, []string{"gemini", "claude"})
@@ -254,6 +264,7 @@ func TestResolveNetworkAllow_isDeterministic(t *testing.T) {
 // The point of a group: the profile names an ecosystem, and gets the hosts
 // nobody remembers correctly (files.pythonhosted.org, codeload.github.com…).
 func TestResolveNetworkAllow_expandsGroups(t *testing.T) {
+	t.Parallel()
 	sb := SandboxConfig{NetworkAllow: []string{"@npm", "internal.example.com"}}
 	allow, origins := ResolveNetworkAllow(sb, nil)
 
@@ -279,6 +290,7 @@ func TestResolveNetworkAllow_expandsGroups(t *testing.T) {
 // Groups compose in the profile, which is the whole reason they are not one
 // themed bundle: a Java build opens Maven Central and GitHub, not npm.
 func TestResolveNetworkAllow_groupsCompose(t *testing.T) {
+	t.Parallel()
 	sb := SandboxConfig{NetworkAllow: []string{"@maven", "@github"}}
 	allow, _ := ResolveNetworkAllow(sb, nil)
 
@@ -293,6 +305,7 @@ func TestResolveNetworkAllow_groupsCompose(t *testing.T) {
 }
 
 func TestResolveNetworkAllow_groupAndExplicitEntryAgreeOnOneEntry(t *testing.T) {
+	t.Parallel()
 	sb := SandboxConfig{NetworkAllow: []string{"@github", "github.com"}}
 	allow, origins := ResolveNetworkAllow(sb, nil)
 
@@ -307,6 +320,7 @@ func TestResolveNetworkAllow_groupAndExplicitEntryAgreeOnOneEntry(t *testing.T) 
 // A typo must be an error somewhere, and it must not widen anything in the
 // meantime: "@nmp" contributes nothing at all.
 func TestNetworkGroups_unknownNameIsReportedAndExpandsToNothing(t *testing.T) {
+	t.Parallel()
 	sb := SandboxConfig{NetworkAllow: []string{"@nmp", "github.com"}}
 	allow, _ := ResolveNetworkAllow(sb, nil)
 	if !slices.Equal(allow, []string{"github.com"}) {
@@ -323,6 +337,7 @@ func TestNetworkGroups_unknownNameIsReportedAndExpandsToNothing(t *testing.T) {
 // would deny nothing at all, which is the most dangerous shape this file can
 // produce — a deny the user believes is in force.
 func TestBuild_expandsGroupsInNetworkDeny(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	profiles := filepath.Join(dir, "profiles")
 	if err := os.MkdirAll(profiles, 0o755); err != nil {
@@ -355,6 +370,7 @@ cmd = "sh"
 // Fatal at load, like an unknown network_mode: an empty expansion would fail
 // later as a connection error that says nothing about the typo behind it.
 func TestBuild_rejectsUnknownNetworkGroup(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	profiles := filepath.Join(dir, "profiles")
 	if err := os.MkdirAll(profiles, 0o755); err != nil {
@@ -383,6 +399,7 @@ cmd = "sh"
 // target. Pinned so nobody switches to a bare name or a "group:" prefix that
 // could collide with something the proxy would actually match.
 func TestNetworkGroupPrefix_cannotOccurInAHostname(t *testing.T) {
+	t.Parallel()
 	if NetworkGroupPrefix != "@" {
 		t.Errorf("NetworkGroupPrefix = %q; a prefix that can appear in a hostname makes an unexpanded group match a real destination", NetworkGroupPrefix)
 	}
@@ -399,6 +416,7 @@ func TestNetworkGroupPrefix_cannotOccurInAHostname(t *testing.T) {
 }
 
 func TestResolveNetworkAllow_skipsEmptyEntries(t *testing.T) {
+	t.Parallel()
 	sb := SandboxConfig{NetworkAllow: []string{"", "  ", "github.com"}}
 	allow, _ := ResolveNetworkAllow(sb, nil)
 	if !slices.Equal(allow, []string{"github.com"}) {
@@ -411,6 +429,7 @@ func TestResolveNetworkAllow_skipsEmptyEntries(t *testing.T) {
 // (netproxy.Policy covers that). Pinned so nobody "simplifies" it into a list
 // subtraction and silently loses wildcard denies.
 func TestResolveNetworkAllow_denyIsNotSubtractedFromTheList(t *testing.T) {
+	t.Parallel()
 	const telemetry = "http-intake.logs.us5.datadoghq.com" // contributed by the claude capability
 	sb := SandboxConfig{
 		NetworkAllow: []string{"github.com"},
@@ -426,6 +445,7 @@ func TestResolveNetworkAllow_denyIsNotSubtractedFromTheList(t *testing.T) {
 // something invented — an invented domain is worse than an absent one, because
 // it looks verified.
 func TestCapabilitiesWithoutNetworkDefaults(t *testing.T) {
+	t.Parallel()
 	missing := CapabilitiesWithoutNetworkDefaults([]string{"claude", "gemini"})
 	if slices.Contains(missing, "claude") {
 		t.Error("claude has defaults and must not be reported as missing")
@@ -440,6 +460,7 @@ func TestCapabilitiesWithoutNetworkDefaults(t *testing.T) {
 // The lists only ever add: a child extends its base's destinations rather than
 // replacing them. Narrowing is a separate, explicit act (network_deny).
 func TestMerge_networkAllowAndDenyUnion(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	profiles := filepath.Join(dir, "profiles")
 	if err := os.MkdirAll(profiles, 0o755); err != nil {

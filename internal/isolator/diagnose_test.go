@@ -8,6 +8,7 @@ import (
 )
 
 func TestDiagnoseBwrapError(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name        string
 		stderr      string
@@ -76,6 +77,7 @@ func TestDiagnoseBwrapError(t *testing.T) {
 }
 
 func TestDiagnoseBwrapError_noBwrapLine(t *testing.T) {
+	t.Parallel()
 	for _, stderr := range []string{"", "error: the agent failed\n", "  bwrap: indented is not bwrap's\n"} {
 		if d := DiagnoseBwrapError(stderr, nil); d != nil {
 			t.Errorf("stderr %q: expected nil, got %+v", stderr, d)
@@ -85,6 +87,7 @@ func TestDiagnoseBwrapError_noBwrapLine(t *testing.T) {
 
 // The userns hint names the host setting at fault when one is detected.
 func TestDiagnoseBwrapError_userNSHintNamesSetting(t *testing.T) {
+	t.Parallel()
 	restrictions := []runtime.UserNSRestriction{{
 		Setting: "kernel.apparmor_restrict_unprivileged_userns = 1",
 		Fix:     "load the bwrap AppArmor profile",

@@ -11,6 +11,7 @@ import (
 
 	"github.com/enr/inner/internal/config"
 	"github.com/enr/inner/internal/isolator"
+	"github.com/enr/inner/internal/testutil"
 )
 
 func TestLookupBoolEnv(t *testing.T) {
@@ -60,11 +61,11 @@ func TestLookupCustomChecksEnv(t *testing.T) {
 	}
 }
 
-// The regression this guards: under home = "isolated" the profile file lives in
-// the hidden home and `inner verify` sets no workdir, so nothing binds it back.
-// Re-reading the profile from inside the sandbox then failed silently and the
-// checks ran with a default context — network=false in particular, which made
-// every agent profile report a false "network restricted" failure.
+// Under home = "isolated" the profile file lives in the hidden home and
+// `inner verify` sets no workdir, so the profile cannot be re-read from inside
+// the sandbox. The checks must then take their context from the environment:
+// with a default context instead (network=false in particular) every agent
+// profile would report a false "network restricted" failure.
 func TestRunVerifyInside_usesEnvContextWhenProfileIsUnreadable(t *testing.T) {
 	app, _ := newRunTestApp(t)
 
@@ -177,8 +178,8 @@ func TestRunVerifyInside_json(t *testing.T) {
 // configured default_profile — not a profile literally named "default".
 func TestRunVerifyOutside_usesTheConfiguredDefaultProfile(t *testing.T) {
 	a, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "config.toml"), `default_profile = "mine"`+"\n")
-	writeTestFile(t, filepath.Join(dir, "profiles", "mine.toml"), "schema_version = \"1\"\n[entrypoint]\ncmd = \"true\"\n")
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `default_profile = "mine"`+"\n")
+	testutil.WriteProfile(t, dir, "mine", "schema_version = \"1\"\n[entrypoint]\ncmd = \"true\"\n")
 	stop := errors.New("isolator reached")
 	a.isolatorFn = func() (isolator.Isolator, error) { return nil, stop }
 

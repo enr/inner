@@ -7,3 +7,4 @@ pkg/
 wip.md
 .codex
 .issues/*
+coverage.out

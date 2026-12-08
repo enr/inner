@@ -3,9 +3,11 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/enr/inner/internal/config"
+	"github.com/enr/inner/internal/testutil"
 )
 
 func TestPrepareSandbox_shimDirIsCreatedAndRemoved(t *testing.T) {
@@ -80,8 +82,11 @@ func TestPrepareSandbox_rollsBackEarlierStepsOnFailure(t *testing.T) {
 	if cleanup != nil {
 		t.Error("a failed prepareSandbox must return a nil cleanup, not one the caller might defer twice")
 	}
+	// Precondition, not an optional path: the shim step must have run before
+	// the failing safe-rw step, otherwise this test proves nothing. A reorder
+	// of the steps must fail here, not turn the test into a silent skip.
 	if rc.ShimDir == "" {
-		t.Skip("shim step did not run; nothing to assert about rollback")
+		t.Fatal("precondition: the shim step must run before the failing safe-rw step")
 	}
 	if _, statErr := os.Stat(rc.ShimDir); !os.IsNotExist(statErr) {
 		t.Errorf("shim dir leaked after a failed prepare: %v", statErr)
@@ -118,6 +123,10 @@ func TestRunSandboxOptions_asksForEveryStep(t *testing.T) {
 
 // The gitconfig is sanitized into a temp file that must not outlive the run.
 func TestPrepareSandbox_gitConfigIsSanitizedAndRemoved(t *testing.T) {
+	home := testutil.TempHome(t)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	testutil.WriteText(t, filepath.Join(home, ".gitconfig"),
+		"[user]\n\tname = Tester\n[credential]\n\thelper = store\n")
 	rc := &config.RunConfig{Git: &config.GitConfig{StripSections: []string{"credential"}}}
 
 	cleanup, err := prepareSandbox(rc, runSandboxOptions())
@@ -128,6 +137,13 @@ func TestPrepareSandbox_gitConfigIsSanitizedAndRemoved(t *testing.T) {
 		t.Fatal("GitConfigPath was not recorded on the RunConfig")
 	}
 	path := rc.GitConfigPath
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading sanitized gitconfig: %v", err)
+	}
+	if !strings.Contains(string(data), "Tester") || strings.Contains(string(data), "credential") {
+		t.Errorf("sanitized gitconfig should keep [user] and drop [credential], got:\n%s", data)
+	}
 
 	cleanup()
 	if _, err := os.Stat(path); !os.IsNotExist(err) {

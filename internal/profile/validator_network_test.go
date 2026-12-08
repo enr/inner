@@ -8,6 +8,7 @@ import (
 )
 
 func TestValidate_network_validModes(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"", config.NetworkOff, config.NetworkFull} {
 		p := &config.Profile{
 			Sandbox:    config.SandboxConfig{NetworkMode: mode},
@@ -23,6 +24,7 @@ func TestValidate_network_validModes(t *testing.T) {
 // or "full" would give the sandbox a different network reach than the profile
 // claims, in silence.
 func TestValidate_network_unknownModeIsAnError(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Sandbox:    config.SandboxConfig{NetworkMode: "allowist"},
 		Entrypoint: config.EntrypointConfig{Interactive: true},
@@ -41,6 +43,7 @@ func TestValidate_network_unknownModeIsAnError(t *testing.T) {
 // configuration (a sandbox that can reach nothing) and there are legitimate
 // reasons to start from it, but it is never what someone meant to write.
 func TestValidate_network_allowlistIsAccepted(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Sandbox: config.SandboxConfig{
 			NetworkMode:  config.NetworkAllowlist,
@@ -54,6 +57,7 @@ func TestValidate_network_allowlistIsAccepted(t *testing.T) {
 }
 
 func TestValidate_allowlistWithNothingReachableWarns(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Sandbox:    config.SandboxConfig{NetworkMode: config.NetworkAllowlist},
 		Entrypoint: config.EntrypointConfig{Interactive: true},
@@ -70,6 +74,7 @@ func TestValidate_allowlistWithNothingReachableWarns(t *testing.T) {
 // A capability supplies the list, so declaring no network_allow of your own is
 // the normal case and must not warn.
 func TestValidate_allowlistWithCapabilityDefaultsDoesNotWarn(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Capabilities: []string{"claude"},
 		Sandbox:      config.SandboxConfig{NetworkMode: config.NetworkAllowlist},
@@ -84,6 +89,7 @@ func TestValidate_allowlistWithCapabilityDefaultsDoesNotWarn(t *testing.T) {
 // ── The risky-combination warnings are about an UNMEDIATED network ────────────
 
 func TestValidate_credentialsPlusNetwork_warnsOnlyForFull(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		sandbox  config.SandboxConfig
@@ -123,6 +129,7 @@ func TestValidate_credentialsPlusNetwork_warnsOnlyForFull(t *testing.T) {
 }
 
 func TestValidate_nestedUserNsPlusNetwork_warnsOnlyForFull(t *testing.T) {
+	t.Parallel()
 	full := &config.Profile{
 		Sandbox:    config.SandboxConfig{NetworkMode: config.NetworkFull, Allow: []string{"nested-user-ns"}},
 		Entrypoint: config.EntrypointConfig{Interactive: true},
@@ -146,6 +153,7 @@ func TestValidate_nestedUserNsPlusNetwork_warnsOnlyForFull(t *testing.T) {
 // home: a profile listing destinations has assumed a mediated network, and is
 // instead running with no network or a wide-open one.
 func TestValidate_networkAllow_isInertWithoutAllowlistMode(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Sandbox: config.SandboxConfig{
 			NetworkMode:  config.NetworkFull,
@@ -163,6 +171,7 @@ func TestValidate_networkAllow_isInertWithoutAllowlistMode(t *testing.T) {
 }
 
 func TestValidate_networkAllow_silentWhenUnused(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Sandbox:    config.SandboxConfig{NetworkMode: config.NetworkFull},
 		Entrypoint: config.EntrypointConfig{Interactive: true},
@@ -175,6 +184,7 @@ func TestValidate_networkAllow_silentWhenUnused(t *testing.T) {
 // The difference between "the profile inherits what its tool needs" and "the
 // tool silently cannot reach its own API" has to be visible before the run.
 func TestValidate_capabilityWithoutEgressDefaultsIsReported(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Capabilities: []string{"gemini"},
 		Sandbox:      config.SandboxConfig{NetworkMode: config.NetworkFull},
@@ -193,6 +203,7 @@ func TestValidate_capabilityWithoutEgressDefaultsIsReported(t *testing.T) {
 // destinations it will not get and finds out as a connection error inside the
 // sandbox. Same treatment as an unknown mode: an error that names the typo.
 func TestValidate_network_unknownGroupIsAnError(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Sandbox: config.SandboxConfig{
 			NetworkMode:  config.NetworkAllowlist,
@@ -212,6 +223,7 @@ func TestValidate_network_unknownGroupIsAnError(t *testing.T) {
 // A group is a real list of destinations, so a profile whose whole allow list
 // comes from one must not be told it can reach nothing.
 func TestValidate_network_aGroupIsNotAnEmptyList(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Sandbox: config.SandboxConfig{
 			NetworkMode:  config.NetworkAllowlist,
@@ -229,6 +241,7 @@ func TestValidate_network_aGroupIsNotAnEmptyList(t *testing.T) {
 }
 
 func TestValidate_publish(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		sandbox config.SandboxConfig
@@ -240,10 +253,12 @@ func TestValidate_publish(t *testing.T) {
 		{"non-loopback", config.SandboxConfig{Publish: []string{"0.0.0.0:8080"}}, LevelWarning, "other machines"},
 	}
 	for _, c := range cases {
-		p := &config.Profile{Sandbox: c.sandbox, Entrypoint: config.EntrypointConfig{Interactive: true}}
-		if r := Validate(p, ""); !issuesContain(r, c.level, c.want) {
-			t.Errorf("%s: want a %s containing %q, got %v", c.name, c.level, c.want, r.Issues)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			p := &config.Profile{Sandbox: c.sandbox, Entrypoint: config.EntrypointConfig{Interactive: true}}
+			if r := Validate(p, ""); !issuesContain(r, c.level, c.want) {
+				t.Errorf("%s: want a %s containing %q, got %v", c.name, c.level, c.want, r.Issues)
+			}
+		})
 	}
 
 	p := &config.Profile{Sandbox: config.SandboxConfig{Publish: []string{"8080"}}, Entrypoint: config.EntrypointConfig{Interactive: true}}

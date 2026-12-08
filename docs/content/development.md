@@ -65,8 +65,10 @@ Run the full test suite (build check + tests):
 **What the CI script does:**
 
 1. `go build ./...` — verifies all packages compile
-2. `go test -count=1 -v ./...` — runs all tests, bypassing the test cache
+2. `go test -count=1 -race -shuffle=on -coverpkg=./... ./...` — runs all tests,
+   bypassing the test cache, with the race detector and in random order
 3. Prints a summary line per package and the total test count
+4. Fails if total coverage drops below `MIN_COVERAGE` (default 80%)
 
 Other checks:
 
@@ -81,7 +83,30 @@ CI runs both end-to-end suites on every push (the `e2e` job in
 `.github/workflows/ci.yml`): it installs `bubblewrap`, lifts the AppArmor
 restriction on unprivileged user namespaces, and starts a systemd user session
 so the runner looks like a desktop. Checks the runner cannot perform are
-reported as `[SKIP]` with the reason.
+reported as `[SKIP]` with the reason. CI sets `E2E_STRICT=1`: a skip whose
+label does not match the regex in `E2E_ALLOWED_SKIPS` fails the job, so a
+degraded runner cannot turn the suites green.
+
+### Writing tests
+
+- **Names**: `Test<Unit>_<condition>_<expected>` in lowerCamel after the first
+  underscore, e.g. `TestLoadProfile_missingProfile_returnsErrProfileNotFound`.
+  A table test is named after its unit (`TestValidateProfileName`) and gives
+  each case a name through `t.Run`.
+- **Errors**: assert which error, not only that there is one: `errors.Is`
+  against a sentinel (`config.ErrProfileNotFound`, `fs.ErrNotExist`) or, when
+  there is none, the specific part of the message.
+- **Boundaries**: check both sides of every limit. Code that reads the time
+  goes through `clock` (in `cmd/inner`) so tests pin it with `withClock`.
+- **Environment**: never depend on the machine. Use `testutil.TempHome` for
+  `$HOME`, `t.TempDir` for files, and the package seams (`homeDir`,
+  `DockerSocketPath`, `dialFn`, ...) for host resources.
+- **Helpers**: shared ones live in `internal/testutil` (`WriteFile`,
+  `WriteProfile`, `ReadFile`, `HasSeq`, ...); they fail the test on any error,
+  so an Arrange step cannot fail silently.
+- **Parallelism**: call `t.Parallel()` in tests that touch no environment
+  variable, working directory or package-level variable. `cmd/inner` sets
+  package-wide test defaults in `main_test.go`.
 
 Run tests for a single package directly:
 

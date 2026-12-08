@@ -34,6 +34,7 @@ func explainedLayer(t *testing.T, e *ProfileExplanation, key, item string) strin
 // TestExplainProfile_twoLevelExtends is the ISS-17 acceptance test: with
 // leaf → mid → base, every value is attributed to the layer that defines it.
 func TestExplainProfile_twoLevelExtends(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeProvenanceProfile(t, dir, "base", `
 [sandbox]
@@ -130,9 +131,11 @@ block = ["curl"]
 		{"verify.custom.checks", "mid-check", "mid"},
 	}
 	for _, c := range cases {
-		if got := explainedLayer(t, e, c.key, c.item); got != c.want {
-			t.Errorf("%s %q: layer = %q, want %q", c.key, c.item, got, c.want)
-		}
+		t.Run(c.key, func(t *testing.T) {
+			if got := explainedLayer(t, e, c.key, c.item); got != c.want {
+				t.Errorf("%s %q: layer = %q, want %q", c.key, c.item, got, c.want)
+			}
+		})
 	}
 
 	// The merged profile is exactly what a run would load.
@@ -149,6 +152,7 @@ block = ["curl"]
 // field the provenance walk does not know about: every non-zero value of a
 // merged profile must be attributed to a layer.
 func TestExplainProfile_everyValueHasALayer(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeProvenanceProfile(t, dir, "base", `
 schema_version = "1"
@@ -217,6 +221,7 @@ rewrite = { npm = "pnpm" }
 // TestExplainProfile_builtinDefault: a value no layer sets is reported with an
 // empty layer (the built-in default), not attributed to a file.
 func TestExplainProfile_builtinDefault(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	writeProvenanceProfile(t, dir, "solo", "description = \"no network key\"\n")
 	e, err := NewLoader(dir).ExplainProfile("solo")
@@ -231,6 +236,7 @@ func TestExplainProfile_builtinDefault(t *testing.T) {
 // TestExplainProfile_duplicateNamesUsePaths: a chain where two layers share a
 // name labels them by path so the attribution stays unambiguous.
 func TestExplainProfile_duplicateNamesUsePaths(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	work := t.TempDir()
 	writeProvenanceProfile(t, dir, "claude", "[sandbox]\nhome = \"isolated\"\n")
@@ -257,6 +263,7 @@ func TestExplainProfile_duplicateNamesUsePaths(t *testing.T) {
 }
 
 func TestExplainProfile_notFound(t *testing.T) {
+	t.Parallel()
 	if _, err := NewLoader(t.TempDir()).ExplainProfile("missing"); err == nil {
 		t.Fatal("expected an error for a missing profile")
 	}

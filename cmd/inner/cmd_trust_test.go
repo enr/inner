@@ -5,14 +5,16 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/enr/inner/internal/testutil"
 )
 
 func TestTrust_flagsChangedFiles(t *testing.T) {
 	a, _, workDir := newTestAppWithWorkDir(t)
 	cfg := filepath.Join(workDir, "inner.toml")
 	prof := filepath.Join(workDir, ".config", "inner", "profiles", "dev.toml")
-	writeTestFile(t, cfg, "default_profile = \"dev\"\n")
-	writeTestFile(t, prof, "name = \"dev\"\n")
+	testutil.WriteText(t, cfg, "default_profile = \"dev\"\n")
+	testutil.WriteText(t, prof, "name = \"dev\"\n")
 
 	var out bytes.Buffer
 	if err := a.trust_(&out, nil); err != nil {
@@ -22,7 +24,7 @@ func TestTrust_flagsChangedFiles(t *testing.T) {
 		t.Fatalf("first trust: want 2 new, got:\n%s", out.String())
 	}
 
-	writeTestFile(t, prof, "name = \"dev\"\n[env]\ninherit_all = true\n")
+	testutil.WriteText(t, prof, "name = \"dev\"\n[env]\ninherit_all = true\n")
 	out.Reset()
 	if err := a.trust_(&out, nil); err != nil {
 		t.Fatal(err)

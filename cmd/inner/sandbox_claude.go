@@ -255,6 +255,11 @@ func registerClaudeShim(rc *config.RunConfig) {
 	rc.Shims["claude"] = claudeShimScript(realPath)
 }
 
+// clock returns the current time. Tests replace it to pin "now" exactly, so
+// that boundaries (a token expiring this very second, a log exactly at the
+// retention cutoff) can be checked without racing the wall clock.
+var clock = time.Now
+
 // claudeTokenExpired reports whether the OAuth token in credPath appears to be
 // expired based on a Unix-timestamp "expires_at" field in the JSON. Returns
 // (false, nil) if the file cannot be read, cannot be parsed, or contains no
@@ -273,7 +278,7 @@ func claudeTokenExpired(credPath string) (bool, error) {
 	if ts == 0 {
 		return false, nil // no recognisable expiry field — be optimistic
 	}
-	return time.Now().Unix() >= ts, nil
+	return clock().Unix() >= ts, nil
 }
 
 // claudeTokenExpiresWithin reports whether the OAuth token in credPath will
@@ -292,7 +297,7 @@ func claudeTokenExpiresWithin(credPath string, d time.Duration) bool {
 	if ts == 0 {
 		return false
 	}
-	return time.Until(time.Unix(ts, 0)) < d
+	return time.Unix(ts, 0).Sub(clock()) < d
 }
 
 // extractExpiresAt looks for an expiry timestamp in the decoded credential

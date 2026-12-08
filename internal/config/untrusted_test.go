@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/enr/inner/internal/testutil"
 )
 
 func writeUntrustedProfile(t *testing.T, body string) (*Loader, string) {
@@ -22,7 +24,7 @@ func writeUntrustedProfile(t *testing.T, body string) (*Loader, string) {
 // secrets through $VAR expansion, and choosing host-side paths.
 func TestBuildUntrusted_refusesHostSideChoices(t *testing.T) {
 	t.Setenv("INNER_TEST_SECRET", "s3cret")
-	home, _ := os.UserHomeDir()
+	home := testutil.TempHome(t)
 	l, path := writeUntrustedProfile(t, `
 [sandbox]
 clipboard = true
@@ -113,6 +115,7 @@ log = "/tmp/evil-log"
 
 // A benign profile builds exactly as Build builds it, with no notes.
 func TestBuildUntrusted_benignProfileMatchesBuild(t *testing.T) {
+	t.Parallel()
 	l, path := writeUntrustedProfile(t, `
 [sandbox]
 network = true

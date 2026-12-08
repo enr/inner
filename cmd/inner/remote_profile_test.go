@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -17,6 +18,7 @@ import (
 	"github.com/enr/inner/internal/executor"
 	"github.com/enr/inner/internal/gitguard"
 	"github.com/enr/inner/internal/isolator"
+	"github.com/enr/inner/internal/testutil"
 )
 
 // ── checkProfileDigest ────────────────────────────────────────────────────────
@@ -184,15 +186,17 @@ func TestGateRemoteProfile_interactiveAnswer(t *testing.T) {
 		answer string
 		want   bool
 	}{{"y\n", true}, {"Y\n", true}, {"n\n", false}, {"\n", false}, {"", false}} {
-		rc, src := gateFixture()
-		var buf bytes.Buffer
-		proceed, err := gateRemoteProfile(&buf, strings.NewReader(tt.answer), rc, src, runCLIFlags{}, true)
-		if err != nil {
-			t.Fatalf("answer %q: unexpected error %v", tt.answer, err)
-		}
-		if proceed != tt.want {
-			t.Errorf("answer %q: proceed = %v, want %v", tt.answer, proceed, tt.want)
-		}
+		t.Run(fmt.Sprintf("%q", tt.answer), func(t *testing.T) {
+			rc, src := gateFixture()
+			var buf bytes.Buffer
+			proceed, err := gateRemoteProfile(&buf, strings.NewReader(tt.answer), rc, src, runCLIFlags{}, true)
+			if err != nil {
+				t.Fatalf("answer %q: unexpected error %v", tt.answer, err)
+			}
+			if proceed != tt.want {
+				t.Errorf("answer %q: proceed = %v, want %v", tt.answer, proceed, tt.want)
+			}
+		})
 	}
 }
 
@@ -302,7 +306,7 @@ func TestRunSandbox_remoteProfile_checksumMatchRuns(t *testing.T) {
 
 func TestRunSandbox_localProfile_rejectsChecksumPin(t *testing.T) {
 	app, dir := newRunTestApp(t)
-	minimalProfile(t, dir, "local-pin", "schema_version = \"1\"\n[entrypoint]\ncmd = \"/bin/sh\"\n")
+	testutil.WriteProfile(t, dir, "local-pin", "schema_version = \"1\"\n[entrypoint]\ncmd = \"/bin/sh\"\n")
 	err := app.runSandbox(&bytes.Buffer{}, runCLIFlags{profile: "local-pin", sha256: strings.Repeat("0", 64), dryRun: true}, nil)
 	if err == nil || !strings.Contains(err.Error(), "local profile") {
 		t.Fatalf("err = %v, want --sha256 to be rejected for a local profile", err)
@@ -457,7 +461,7 @@ cmd = "/bin/sh"
 }
 
 func TestRelocatedSensitivePath(t *testing.T) {
-	home, _ := os.UserHomeDir()
+	home := testutil.TempHome(t)
 	cases := []struct {
 		name string
 		m    config.Mount
@@ -473,9 +477,11 @@ func TestRelocatedSensitivePath(t *testing.T) {
 		{"tmpfs", config.Mount{Src: home, Dest: "/tmp/x", Mode: "tmpfs"}, false},
 	}
 	for _, tc := range cases {
-		if got := relocatedSensitivePath(tc.m) != ""; got != tc.hide {
-			t.Errorf("%s: relocatedSensitivePath = %v, want %v", tc.name, got, tc.hide)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			if got := relocatedSensitivePath(tc.m) != ""; got != tc.hide {
+				t.Errorf("%s: relocatedSensitivePath = %v, want %v", tc.name, got, tc.hide)
+			}
+		})
 	}
 }
 

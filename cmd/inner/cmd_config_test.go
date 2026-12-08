@@ -6,13 +6,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/enr/inner/internal/testutil"
 )
 
 // ── configShow ────────────────────────────────────────────────────────────────
 
 func TestConfigShow_globalFileExists(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "config.toml"), `log_dir = "/my/logs"`)
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `log_dir = "/my/logs"`)
 
 	var buf bytes.Buffer
 	if err := app.configShow(&buf); err != nil {
@@ -50,8 +52,8 @@ func TestConfigShow_localFileShown(t *testing.T) {
 	app, dir := newTestApp(t)
 	workDir := t.TempDir()
 	app.loader.WorkDir = workDir
-	writeTestFile(t, filepath.Join(dir, "config.toml"), `log_dir = "/global/logs"`)
-	writeTestFile(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "local-prof"`)
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `log_dir = "/global/logs"`)
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "local-prof"`)
 
 	var buf bytes.Buffer
 	if err := app.configShow(&buf); err != nil {
@@ -75,7 +77,7 @@ func TestConfigShow_noLocalSection_whenNoProjectFiles(t *testing.T) {
 	app, dir := newTestApp(t)
 	workDir := t.TempDir()
 	app.loader.WorkDir = workDir
-	writeTestFile(t, filepath.Join(dir, "config.toml"), `log_dir = "/logs"`)
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `log_dir = "/logs"`)
 
 	var buf bytes.Buffer
 	if err := app.configShow(&buf); err != nil {
@@ -93,7 +95,7 @@ func TestConfigShow_noLocalSection_whenNoProjectFiles(t *testing.T) {
 
 func TestConfigShow_noLocalSection_whenWorkDirUnset(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "config.toml"), `log_dir = "/logs"`)
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `log_dir = "/logs"`)
 	// WorkDir not set → no local section
 
 	var buf bytes.Buffer
@@ -110,7 +112,7 @@ func TestConfigShow_resolvedLimits_autoDetected(t *testing.T) {
 	// With no [default_limits] in config, the resolved block shows
 	// auto-detected values, annotated as such.
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "config.toml"), `log_dir = "/logs"`)
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `log_dir = "/logs"`)
 
 	var buf bytes.Buffer
 	if err := app.configShow(&buf); err != nil {
@@ -128,7 +130,7 @@ func TestConfigShow_resolvedLimits_autoDetected(t *testing.T) {
 func TestConfigShow_resolvedLimits_fromConfig(t *testing.T) {
 	// Explicit [default_limits] values appear without the auto-detected marker.
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "config.toml"), `
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `
 [default_limits]
 memory = "3G"
 cpu    = "150%"
@@ -186,13 +188,13 @@ func TestConfigEdit_globalExistingFileNotOverwritten(t *testing.T) {
 	app.editorFn = func(string) error { return nil }
 
 	original := `log_dir = "/existing"`
-	writeTestFile(t, filepath.Join(dir, "config.toml"), original)
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), original)
 
 	if err := app.configEdit(&bytes.Buffer{}, false); err != nil {
 		t.Fatal(err)
 	}
 
-	data, _ := os.ReadFile(filepath.Join(dir, "config.toml"))
+	data := testutil.ReadFile(t, filepath.Join(dir, "config.toml"))
 	if string(data) != original {
 		t.Errorf("existing config was overwritten: got %q", string(data))
 	}
@@ -239,8 +241,8 @@ func TestConfigEdit_localErrorsWhenNoWorkDir(t *testing.T) {
 	// WorkDir not set
 
 	err := app.configEdit(&bytes.Buffer{}, true)
-	if err == nil {
-		t.Fatal("expected error when WorkDir is not set, got nil")
+	if err == nil || !strings.Contains(err.Error(), "WorkDir not set") {
+		t.Fatalf("err = %v, want an error about the missing WorkDir", err)
 	}
 }
 
