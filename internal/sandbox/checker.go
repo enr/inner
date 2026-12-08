@@ -71,26 +71,6 @@ type Report struct {
 	Results []CheckResult
 }
 
-// HasCriticalFailures reports whether any CRITICAL check failed.
-func (r Report) HasCriticalFailures() bool {
-	for _, c := range r.Results {
-		if !c.Passed && c.Severity == SeverityCritical {
-			return true
-		}
-	}
-	return false
-}
-
-// HasHighFailures reports whether any HIGH check failed.
-func (r Report) HasHighFailures() bool {
-	for _, c := range r.Results {
-		if !c.Passed && c.Severity == SeverityHigh {
-			return true
-		}
-	}
-	return false
-}
-
 // Conformant reports whether the sandbox passes all non-INFO checks.
 func (r Report) Conformant() bool {
 	for _, c := range r.Results {

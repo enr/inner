@@ -102,8 +102,8 @@ func TestNormalizeCPUQuota(t *testing.T) {
 	}
 }
 
-// TestResourceLimitsIsZero checks IsZero for the zero value and each field set.
-func TestResourceLimitsIsZero(t *testing.T) {
+// TestResourceLimits_isZero checks IsZero for the zero value and each field set.
+func TestResourceLimits_isZero(t *testing.T) {
 	t.Parallel()
 	if !(ResourceLimits{}).IsZero() {
 		t.Error("empty ResourceLimits should be zero")

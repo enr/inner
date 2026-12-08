@@ -36,8 +36,8 @@ func loadEmbeddedProfiles(t *testing.T) map[string]*config.Profile {
 	return profiles
 }
 
-// TestDefaultProfiles_agentProfilesIsolateHome is the regression guard for the
-// allowlist filesystem model: every built-in profile that drives a coding agent
+// TestDefaultProfiles_agentProfilesIsolateHome guards the allowlist filesystem
+// model: every built-in profile that drives a coding agent
 // must run on an isolated home. Losing this silently would put the agent back on
 // the denylist model, where everything under $HOME that the hide list does not
 // know about stays readable.

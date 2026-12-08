@@ -158,7 +158,7 @@ func TestParseMount_modes(t *testing.T) {
 
 // ── parseEnvVar ───────────────────────────────────────────────────────────────
 
-func TestParseEnvVar_simple(t *testing.T) {
+func TestParseEnvVar_keyValue_splitsAtEquals(t *testing.T) {
 	k, v, err := parseEnvVar("FOO=bar")
 	if err != nil || k != "FOO" || v != "bar" {
 		t.Errorf("got (%q, %q, %v), want (FOO, bar, nil)", k, v, err)
@@ -476,7 +476,7 @@ func TestApplyOverrides_extraArgs(t *testing.T) {
 
 // ── loadArgsFile ──────────────────────────────────────────────────────────────
 
-func TestLoadArgsFile_basic(t *testing.T) {
+func TestLoadArgsFile_smallTextFile_returnsContentWithoutWarning(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "issue.md")
 	if err := os.WriteFile(path, []byte("fix the bug\ndetails here"), 0o644); err != nil {
@@ -836,7 +836,7 @@ cmd = "/bin/sh"
 interactive = false
 `
 
-func TestRunSandbox_URLProfile(t *testing.T) {
+func TestRunSandbox_urlProfile_runsDownloadedProfile(t *testing.T) {
 	srv := newRunProfileTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(urlProfileTOML))
@@ -849,7 +849,7 @@ func TestRunSandbox_URLProfile(t *testing.T) {
 	}
 }
 
-func TestRunSandbox_URLProfile_fetchError(t *testing.T) {
+func TestRunSandbox_urlProfile_fetchErrorIsReported(t *testing.T) {
 	srv := newRunProfileTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 	}))

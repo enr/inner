@@ -34,7 +34,7 @@ func TestExpandPath(t *testing.T) {
 	}
 }
 
-func TestExpandPathEnvVar(t *testing.T) {
+func TestExpandPath_envVar_isExpanded(t *testing.T) {
 	t.Setenv("INNER_TEST_VAR", "/some/path")
 	got := ExpandPath("$INNER_TEST_VAR/sub")
 	if got != "/some/path/sub" {

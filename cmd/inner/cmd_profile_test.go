@@ -309,7 +309,7 @@ func TestResolveValidateNames_all(t *testing.T) {
 
 // ── profileValidate ───────────────────────────────────────────────────────────
 
-func TestProfileValidate_ok(t *testing.T) {
+func TestProfileValidate_validProfile_reportsOK(t *testing.T) {
 	app, dir := newTestApp(t)
 	testutil.WriteProfile(t, dir, "good", `
 [entrypoint]
@@ -438,8 +438,8 @@ func TestProfileEdit_notFound(t *testing.T) {
 }
 
 func TestProfileEdit_localProfile(t *testing.T) {
-	// Regression: profileEdit used ProfilePath (global only) instead of
-	// ResolveProfilePath, so local-only profiles were reported as not found.
+	// profileEdit resolves names like every other command (local first, then
+	// global): a profile that exists only in the project must be found.
 	called := false
 	var editedPath string
 	app, _, workDir := newTestAppWithWorkDir(t)
@@ -485,7 +485,7 @@ func TestProfileEdit_localOverridesGlobal(t *testing.T) {
 
 // ── profileClone ──────────────────────────────────────────────────────────────
 
-func TestProfileClone_ok(t *testing.T) {
+func TestProfileClone_existingSource_writesCopyAndReports(t *testing.T) {
 	app, dir := newTestApp(t)
 	testutil.WriteProfile(t, dir, "orig", `name = "orig"`)
 
@@ -810,7 +810,7 @@ name = "remote-test"
 description = "downloaded profile"
 `
 
-func TestProfileInstallFromURL_basic(t *testing.T) {
+func TestProfileInstallFromURL_validProfile_installedVerbatim(t *testing.T) {
 	srv := newProfileTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(minimalProfileTOML))

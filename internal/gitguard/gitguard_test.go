@@ -603,7 +603,8 @@ func TestBuild_noScanMountIsNotSearched(t *testing.T) {
 
 // A ".git" file whose gitdir does not exist (a stray submodule pointer shipped
 // inside a Python wheel) is skipped with a warning: the file stays read-only,
-// and no placeholder is planted under the missing gitdir (issue #21).
+// and no placeholder is planted under the missing gitdir.
+// See https://github.com/enr/inner/issues/21.
 func TestBuild_danglingGitFileIsSkipped(t *testing.T) {
 	isolateHostConfig(t)
 	for _, mode := range []string{ModeProtected, ModeRO, ModeRW} {

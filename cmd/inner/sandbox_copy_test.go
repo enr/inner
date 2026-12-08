@@ -150,7 +150,7 @@ func TestCopyFile_symlinkErrorIsActionable(t *testing.T) {
 	}
 }
 
-func TestWriteHidePlaceholders(t *testing.T) {
+func TestWriteHidePlaceholders_mavenSettings_writtenAndCleanedUp(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	rc := &config.RunConfig{}
@@ -176,7 +176,7 @@ func TestWriteHidePlaceholders(t *testing.T) {
 
 // ~/.claude.json carries the user's MCP servers (with their API keys) and
 // every project claude has seen. Only what this run needs goes in.
-func TestCopyClaudeJSONStripped(t *testing.T) {
+func TestCopyClaudeJSONStripped_dropsSecretsAndUnrelatedProjects(t *testing.T) {
 	src := filepath.Join(t.TempDir(), ".claude.json")
 	in := `{
 	  "numStartups": 3,

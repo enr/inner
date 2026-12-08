@@ -18,7 +18,7 @@ Verifiche eseguite:
 
 ## 0. Stato delle correzioni (2026-12-08)
 
-Tutte le issue di priorità **Alta** e **Media** (T-01 … T-12) sono state risolte. Le issue di priorità **Bassa** (T-13 … T-18) restano aperte, tranne le parti assorbite nelle correzioni elencate qui sotto.
+Tutte le 18 issue sono state risolte.
 
 | ID | Correzione |
 |---|---|
@@ -28,12 +28,20 @@ Tutte le issue di priorità **Alta** e **Media** (T-01 … T-12) sono state riso
 | T-04 | Asserzioni `errors.Is` sui sentinel e su `fs.ErrNotExist`, oppure sul messaggio specifico, in circa 30 test che prima verificavano solo `err != nil`. Il test `extends_traversal_bareNameSlash` dichiarava un comportamento opposto alla documentazione e passava per caso: è stato sostituito da un test del comportamento documentato (un valore con `/` è un path di file). |
 | T-05 | Introdotto il seam `clock` in `cmd/inner`. I test in `boundary_test.go` coprono i boundary di token, retention dei log e dimensione degli args file. Le 5 mutazioni `>`/`>=` che prima sopravvivevano ora vengono rilevate. |
 | T-06 | Margini temporali allargati: idle timeout di 1 s con pause da 100 ms (10x), RequestTimeout lontano dalla finestra di probe, child del relay che vive 2 s. |
-| T-07 | Helper `withTempHome` e `makeFakeHome` nei test. La suite passa anche con `HOME` non impostata. Il test del gitconfig ora usa un `.gitconfig` controllato e verifica davvero cosa viene rimosso. |
+| T-07 | Helper `testutil.TempHome` nei test. La suite passa anche con `HOME` non impostata. Il test del gitconfig ora usa un `.gitconfig` controllato e verifica davvero cosa viene rimosso. |
 | T-08 | CI: `go test` gira con `-race -shuffle=on` e con copertura cross-package, con una soglia minima dell'80% (`MIN_COVERAGE`). Il job `ci` ora installa `dbus` e `xdg-dbus-proxy`. Gli e2e hanno una modalità `E2E_STRICT`: uno skip che non corrisponde a `E2E_ALLOWED_SKIPS` fa fallire il job. |
-| T-09 | Aggiunti gli helper `mustReadFile` e `mustWriteFile`. Le chiamate `os.WriteFile`, `MkdirAll`, `Symlink` e `Chmod` usate nell'Arrange ora controllano sempre l'errore. |
+| T-09 | Aggiunti gli helper `testutil.ReadFile` e `testutil.WriteFile`. Le chiamate `os.WriteFile`, `MkdirAll`, `Symlink` e `Chmod` usate nell'Arrange ora controllano sempre l'errore. |
 | T-10 | Tutti i test a tabella usano `t.Run`. |
 | T-11 | `wrapWithLimits` è verificato sul vettore di argomenti esatto (`slices.Equal`), non su sottostringhe. |
 | T-12 | Lo skip condizionato sulla precondizione è diventato `t.Fatal`. Anche `git init` fallito è ora un fallimento del test, non uno skip. |
+| T-13 | Ogni file temporaneo è creato in `t.TempDir()`. Le directory create dal codice di produzione vengono rimosse con `t.Cleanup`. Il `defer os.Setenv` ridondante è stato eliminato. I test su token e log usano il clock fissato invece di `time.Now()`. |
+| T-14 | Nuovo package `internal/testutil`, importato solo dai test, con `TempHome`, `ReadFile`, `WriteFile`, `WriteText`, `WriteProfile`, `IndexSeq`, `HasSeq` e `LastIndexSeq`. Sostituisce le copie per package e i duplicati `hasSeq`/`indexSeq`. Nei test di `cmd/inner` il setup di systemd-run è centralizzato in `withFakeSystemdRun` e quello delle credenziali in `writeCredsJSON`. `WriteProfile` elimina circa 176 ripetizioni del path dei profili. Il contenuto TOML resta volutamente inline: è il formato reale scritto dall'utente, e un builder lo nasconderebbe. |
+| T-15 | `TestMain` di `cmd/inner` è stato spostato in `main_test.go`, con un commento che documenta ogni override. `t.Parallel()` è stato aggiunto a 471 test in `internal/*`: solo quelli che non toccano variabili d'ambiente, directory corrente o variabili di package, anche attraverso gli helper che chiamano. La suite resta stabile con `-race -shuffle=on` ripetuto. |
+| T-16 | Convenzione di naming documentata in `docs/content/development.md` (sezione "Writing tests"). 28 test rinominati: i nomi generici (`_basic`, `_ok`, `_simple`), i suffissi in maiuscolo e i nomi che non dicevano né condizione né risultato atteso. |
+| T-17 | I commenti con riferimenti storici sono stati riscritti per descrivere il comportamento. I numeri "issue #N" citati nei commenti non corrispondevano alle issue di GitHub e sono stati rimossi; resta solo un link completo alla #21, che corrisponde. Le sigle T3/T5/T6/T8 ora rimandano esplicitamente a `docs/tasks/java-pinning.md`. |
+| T-18 | `TestVersionNotEmpty` è stato sostituito da tre test: il file `VERSION` è semver, i default senza ldflags sono valori segnaposto, e `inner version` stampa i metadati iniettati. Rimossi i metodi morti `Report.HasCriticalFailures` e `Report.HasHighFailures`. |
+
+**CI su GitHub (2026-12-08).** Il primo run con `-race` è fallito per un data race reale in `TestRun_checksOverlap`. `dialFn` viene chiamata in parallelo dal probe di rete e dal check del docker socket. Il secondo caso si verifica solo sugli host che hanno Docker, come i runner GitHub: per questo il problema non era riproducibile in locale. Il flag è ora un `atomic.Bool`. `newChecker` fissa inoltre `DockerSocketPath` su un path che non esiste mai, così i test del checker non dipendono più dalla presenza di Docker sull'host.
 
 ## 1. Valutazione sintetica (stato iniziale)
 

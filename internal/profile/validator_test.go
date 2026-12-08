@@ -530,8 +530,8 @@ func TestValidate_envSetUndefinedHostVar_warns(t *testing.T) {
 
 func TestValidate_envSetDefinedHostVar_noWarning(t *testing.T) {
 	// Use a path that actually exists so this test only exercises the
-	// "undefined host variable" check (T3), not the "path does not exist"
-	// check (T5) — those are covered by their own dedicated tests.
+	// "undefined host variable" check, not the "path does not exist" check,
+	// which has its own dedicated tests.
 	t.Setenv("INNER_TEST_VALIDATOR_DEFINED", t.TempDir())
 	p := &config.Profile{
 		Env: config.EnvConfig{

@@ -54,10 +54,10 @@ interactive = true
 
 // ── 0a integration pipeline tests ─────────────────────────────────────────────
 
-// TestPipeline_ClaudeProfile_MountDestIsClaudeHome verifies that after the full
+// TestPipeline_claudeProfile_mountDestIsClaudeHome verifies that after the full
 // capability pipeline the RunConfig contains a mount whose Dest is ~/.claude and
 // whose Src is a sandboxed temporary directory (not the real ~/.claude).
-func TestPipeline_ClaudeProfile_MountDestIsClaudeHome(t *testing.T) {
+func TestPipeline_claudeProfile_mountDestIsClaudeHome(t *testing.T) {
 	fakeHome := testutil.TempHome(t)
 
 	claudeDir := filepath.Join(fakeHome, ".claude")
@@ -80,9 +80,9 @@ func TestPipeline_ClaudeProfile_MountDestIsClaudeHome(t *testing.T) {
 	}
 }
 
-// TestPipeline_ClaudeProfile_CredentialsCopiedToSandbox verifies that
+// TestPipeline_claudeProfile_credentialsCopiedToSandbox verifies that
 // .credentials.json is present in the sandboxed directory after the pipeline.
-func TestPipeline_ClaudeProfile_CredentialsCopiedToSandbox(t *testing.T) {
+func TestPipeline_claudeProfile_credentialsCopiedToSandbox(t *testing.T) {
 	fakeHome := testutil.TempHome(t)
 
 	claudeDir := filepath.Join(fakeHome, ".claude")
@@ -110,10 +110,10 @@ func TestPipeline_ClaudeProfile_CredentialsCopiedToSandbox(t *testing.T) {
 	}
 }
 
-// TestPipeline_ClaudeProfile_ClaudeJsonMountInjected verifies that when
+// TestPipeline_claudeProfile_claudeJSONMountInjected verifies that when
 // ~/.claude.json exists on the host, the pipeline injects an additional mount
 // for it backed by a temporary copy (not the real file).
-func TestPipeline_ClaudeProfile_ClaudeJsonMountInjected(t *testing.T) {
+func TestPipeline_claudeProfile_claudeJSONMountInjected(t *testing.T) {
 	fakeHome := testutil.TempHome(t)
 
 	claudeDir := filepath.Join(fakeHome, ".claude")
@@ -149,10 +149,10 @@ func TestPipeline_ClaudeProfile_ClaudeJsonMountInjected(t *testing.T) {
 	}
 }
 
-// TestPipeline_GeminiProfile_MountDestIsGeminiHome verifies that the gemini
+// TestPipeline_geminiProfile_mountDestIsGeminiHome verifies that the gemini
 // pipeline sandboxes ~/.gemini: the final mount has Dest=~/.gemini and a
 // temporary Src that contains the copied settings.json.
-func TestPipeline_GeminiProfile_MountDestIsGeminiHome(t *testing.T) {
+func TestPipeline_geminiProfile_mountDestIsGeminiHome(t *testing.T) {
 	fakeHome := testutil.TempHome(t)
 
 	geminiDir := filepath.Join(fakeHome, ".gemini")
@@ -189,9 +189,9 @@ cmd = "gemini"
 	}
 }
 
-// TestPipeline_CursorProfile_HasBothCursorMounts verifies that both ~/.cursor
+// TestPipeline_cursorProfile_hasBothCursorMounts verifies that both ~/.cursor
 // and ~/.config/cursor are sandboxed by the pipeline.
-func TestPipeline_CursorProfile_HasBothCursorMounts(t *testing.T) {
+func TestPipeline_cursorProfile_hasBothCursorMounts(t *testing.T) {
 	fakeHome := testutil.TempHome(t)
 	t.Setenv("XDG_CONFIG_HOME", "") // ensure cursorConfigDir() falls back to ~/.config
 
@@ -246,10 +246,10 @@ cmd = "cursor-agent"
 	}
 }
 
-// TestPipeline_OpencodeProfile_HasBothOpencodeMounts verifies that both
+// TestPipeline_opencodeProfile_hasBothOpencodeMounts verifies that both
 // ~/.config/opencode and ~/.local/share/opencode are sandboxed by the pipeline,
 // with the user config and auth token copied into throwaway temp dirs.
-func TestPipeline_OpencodeProfile_HasBothOpencodeMounts(t *testing.T) {
+func TestPipeline_opencodeProfile_hasBothOpencodeMounts(t *testing.T) {
 	fakeHome := testutil.TempHome(t)
 	t.Setenv("XDG_CONFIG_HOME", "") // fall back to ~/.config
 	t.Setenv("XDG_DATA_HOME", "")   // fall back to ~/.local/share
@@ -319,10 +319,10 @@ cmd = "opencode"
 	}
 }
 
-// TestPipeline_OpencodeProfile_NoAuthStillSucceeds verifies that a missing
+// TestPipeline_opencodeProfile_noAuthStillSucceeds verifies that a missing
 // auth.json is not fatal: OpenCode also supports env-var provider keys, so the
 // pipeline must still produce both mounts.
-func TestPipeline_OpencodeProfile_NoAuthStillSucceeds(t *testing.T) {
+func TestPipeline_opencodeProfile_noAuthStillSucceeds(t *testing.T) {
 	fakeHome := testutil.TempHome(t)
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("XDG_DATA_HOME", "")
@@ -483,11 +483,11 @@ func TestApplyCapabilities_cleanupRemovesAllTmpDirs(t *testing.T) {
 	}
 }
 
-// TestPipeline_InnerDev_ClaudeMountIsRaw verifies that a profile that declares
+// TestPipeline_innerDevProfile_claudeMountIsRaw verifies that a profile that declares
 // an explicit ~/.claude mount WITHOUT a "claude" capability leaves the mount
 // pointing to the real host directory — not a sandboxed temporary clone.
 // This is the inner-dev contract: full ~/.claude access, no sandboxing.
-func TestPipeline_InnerDev_ClaudeMountIsRaw(t *testing.T) {
+func TestPipeline_innerDevProfile_claudeMountIsRaw(t *testing.T) {
 	fakeHome := testutil.TempHome(t)
 	claudeDir := filepath.Join(fakeHome, ".claude")
 	if err := os.MkdirAll(claudeDir, 0o755); err != nil {
@@ -519,10 +519,10 @@ cmd = "claude"
 	}
 }
 
-// TestPipeline_ClaudeContainers_InheritsClaudeMount verifies that a profile
+// TestPipeline_claudeContainersProfile_inheritsClaudeMount verifies that a profile
 // extending claude-interactive inherits the claude mount transformation even
 // though it does not declare the mount directly.
-func TestPipeline_ClaudeContainers_InheritsClaudeMount(t *testing.T) {
+func TestPipeline_claudeContainersProfile_inheritsClaudeMount(t *testing.T) {
 	fakeHome := testutil.TempHome(t)
 
 	claudeDir := filepath.Join(fakeHome, ".claude")

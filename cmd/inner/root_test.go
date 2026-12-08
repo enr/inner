@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"reflect"
 	"testing"
+
+	"github.com/enr/inner/internal/version"
 )
 
 func TestSplitArgs(t *testing.T) {
@@ -67,5 +70,24 @@ func TestAliasArgs_noAliasesConfigured_returnsFalse(t *testing.T) {
 	app, _ := newTestApp(t)
 	if got, ok := aliasArgs(buildRootCmd(app), nil, []string{"d"}); ok {
 		t.Errorf("aliasArgs with no aliases = %#v, true; want nil, false", got)
+	}
+}
+
+func TestVersionCmd_printsBuildMetadata(t *testing.T) {
+	prev := [3]string{version.Version, version.GitCommit, version.BuildTime}
+	version.Version, version.GitCommit, version.BuildTime = "1.2.3", "abc1234", "2026-01-02T03:04:05Z"
+	t.Cleanup(func() { version.Version, version.GitCommit, version.BuildTime = prev[0], prev[1], prev[2] })
+	app, _ := newTestApp(t)
+	root := buildRootCmd(app)
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetArgs([]string{"version"})
+
+	if err := root.Execute(); err != nil {
+		t.Fatalf("version: %v", err)
+	}
+
+	if want := "inner 1.2.3 (git: abc1234, built: 2026-01-02T03:04:05Z)\n"; out.String() != want {
+		t.Errorf("output = %q, want %q", out.String(), want)
 	}
 }

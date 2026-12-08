@@ -10,11 +10,11 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-// TestPIDReuseStale verifies that a lock file whose recorded PID belongs to a
-// live-but-unrelated process is detected as stale (issue #10). The old kill(0)
-// check returns "alive" for PID 1 (init), causing a false conflict; the new
-// flock-based check succeeds in acquiring the lock → stale → removed.
-func TestPIDReuseStale(t *testing.T) {
+// TestPrepare_lockHeldByReusedPID_isTreatedAsStale verifies that a lock file whose recorded PID belongs to a
+// live-but-unrelated process is detected as stale. Liveness is decided by
+// flock, not by kill(0) on the PID: kill(0) reports PID 1 (init) as alive and
+// would cause a false conflict, while the flock is acquired → stale → removed.
+func TestPrepare_lockHeldByReusedPID_isTreatedAsStale(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	dest := filepath.Join(dir, "ws", "myapp")
@@ -46,9 +46,9 @@ func TestPIDReuseStale(t *testing.T) {
 	mgr.Release()
 }
 
-// TestLockFilePermissions verifies that the lock file is created with mode 0600
-// so it cannot be read by other users on a shared host (issue #10).
-func TestLockFilePermissions(t *testing.T) {
+// TestPrepare_lockFile_isOwnerOnly verifies that the lock file is created with mode 0600
+// so it cannot be read by other users on a shared host.
+func TestPrepare_lockFile_isOwnerOnly(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	dest := filepath.Join(dir, "ws", "myapp")
@@ -68,10 +68,10 @@ func TestLockFilePermissions(t *testing.T) {
 	}
 }
 
-// TestPrepareReleaseCleansIntermediateDirs verifies that Release removes all
-// directories created by MkdirAll, not just the leaf (issue #12). When dest is
+// TestRelease_removesIntermediateDirsItCreated verifies that Release removes all
+// directories created by MkdirAll, not just the leaf. When dest is
 // "workspaces/a/b/c" and none of a/b/c exist, all three should be gone after Release.
-func TestPrepareReleaseCleansIntermediateDirs(t *testing.T) {
+func TestRelease_removesIntermediateDirsItCreated(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	// dest is three levels deep; none of these dirs exist before Prepare.
@@ -95,10 +95,10 @@ func TestPrepareReleaseCleansIntermediateDirs(t *testing.T) {
 	}
 }
 
-// TestPrepareRollbackCleansIntermediateDirs verifies that when Prepare fails
+// TestPrepare_failure_rollsBackIntermediateDirs verifies that when Prepare fails
 // mid-way (second dest uncreateable), the rollback removes intermediate dirs
-// created for the first dest (issue #12).
-func TestPrepareRollbackCleansIntermediateDirs(t *testing.T) {
+// created for the first dest.
+func TestPrepare_failure_rollsBackIntermediateDirs(t *testing.T) {
 	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("skipping: running as root bypasses permission checks")
@@ -131,13 +131,13 @@ func TestPrepareRollbackCleansIntermediateDirs(t *testing.T) {
 	}
 }
 
-// TestPrepare_rollsBackDirsCreatedBeforeMidChainFailure reproduces issue #5: a
-// single dest's own os.MkdirAll call can create some of its parent
+// TestPrepare_rollsBackDirsCreatedBeforeMidChainFailure: a single dest's own
+// os.MkdirAll call can create some of its parent
 // directories on disk and then fail on a deeper one. The over-long final path
 // component (> NAME_MAX, portable across ext4/tmpfs/xfs/btrfs) makes the
 // deepest Mkdir fail with ENAMETOOLONG only after the two shallower
 // directories above it were already created — without going through a
-// separate, already-failing dest the way TestPrepareRollbackCleansIntermediateDirs
+// separate, already-failing dest the way TestPrepare_failure_rollsBackIntermediateDirs
 // does.
 func TestPrepare_rollsBackDirsCreatedBeforeMidChainFailure(t *testing.T) {
 	t.Parallel()
@@ -160,12 +160,10 @@ func TestPrepare_rollsBackDirsCreatedBeforeMidChainFailure(t *testing.T) {
 	}
 }
 
-// TestDoublePrepareConflict verifies that a second concurrent Prepare for the
-// same dest is rejected while the first Manager is still live (issue #10).
-// With the old kill(0) approach this also worked for the local process, but the
-// flock-based approach must preserve it and is the mechanism that makes
-// PID-reuse detection correct for remote processes.
-func TestDoublePrepareConflict(t *testing.T) {
+// TestPrepare_sameDestTwice_conflicts verifies that a second concurrent Prepare for the
+// same dest is rejected while the first Manager is still live: the held flock
+// is what marks the lock as live.
+func TestPrepare_sameDestTwice_conflicts(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	dest := filepath.Join(dir, "ws", "myapp")

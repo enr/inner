@@ -72,11 +72,10 @@ func TestCheck_noRoot_pass(t *testing.T) {
 
 // ── usr-readonly ──────────────────────────────────────────────────────────────
 
-// checkUsrReadonly reads the mount covering UsrDir from mountinfo instead of
-// probing by attempting a write (issue #8: a write-probe fails open — outside
-// a sandbox, as a normal non-root user, /usr is already unwritable by regular
-// Unix permissions regardless of whether the mount itself is read-only, so the
-// old check "passed" without checking the thing it claimed to check).
+// checkUsrReadonly reads the mount covering UsrDir from mountinfo rather than
+// attempting a write. A write probe fails open: as a normal non-root user /usr
+// is unwritable by plain Unix permissions whether or not the mount itself is
+// read-only, so the probe would pass without checking the mount at all.
 
 func TestCheck_usrReadonly_fail_when_mountIsReadWrite(t *testing.T) {
 	t.Parallel()
@@ -250,10 +249,9 @@ func TestCheck_envSecrets_detects_token(t *testing.T) {
 	}
 }
 
-// TestCheck_envSecrets_detects_broaderPatterns covers issue #11: the old
-// pattern list caught GITHUB_TOKEN but missed common real secrets like
-// OPENAI_API_KEY or AWS_ACCESS_KEY_ID whose names don't contain PASSWORD,
-// SECRET, TOKEN, CREDENTIAL or PRIVATE_KEY.
+// Common real secrets are detected even when their names contain none of
+// PASSWORD, SECRET, TOKEN, CREDENTIAL or PRIVATE_KEY (OPENAI_API_KEY,
+// AWS_ACCESS_KEY_ID, ...).
 func TestCheck_envSecrets_detects_broaderPatterns(t *testing.T) {
 	for _, name := range []string{
 		"OPENAI_API_KEY", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
@@ -272,7 +270,7 @@ func TestCheck_envSecrets_detects_broaderPatterns(t *testing.T) {
 
 // TestCheck_envSecrets_isMediumSeverity asserts the check stays at Medium: a
 // name-only heuristic that can both over- and under-match should not carry
-// the weight of a High/Critical finding (issue #11).
+// the weight of a High/Critical finding.
 func TestCheck_envSecrets_isMediumSeverity(t *testing.T) {
 	t.Parallel()
 	ch, _ := newChecker(t)

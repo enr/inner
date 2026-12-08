@@ -345,10 +345,9 @@ func TestPrepareInteractiveShell_injectsBashInitFile(t *testing.T) {
 	}
 }
 
-// Regression: the init file used to be written to ~/.config/inner/shell-init.sh,
-// so every run of any profile rewrote that shared host file, and two sessions
-// started together could swap prompts and history. Each run must now get its
-// own file, removed by the cleanup.
+// Each run gets its own shell init file, removed by the cleanup. A single
+// shared file (e.g. ~/.config/inner/shell-init.sh) would be rewritten by every
+// run, and two sessions started together could swap prompts and history.
 func TestPrepareInteractiveShell_perRunFileRemovedByCleanup(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
 	newRC := func() *config.RunConfig {
@@ -939,11 +938,9 @@ func TestExtractExpiresAt_claudeAiOauthNested(t *testing.T) {
 	}
 }
 
-// TestExtractExpiresAt_multipleNestedObjects_deterministic reproduces issue
-// #6: with more than one nested object carrying an expiry, the result used to
-// depend on Go's randomized map iteration order. The earliest of the two
-// candidates must be returned every time, regardless of which key the map
-// visits first.
+// With more than one nested object carrying an expiry, the earliest candidate
+// is returned every time. Returning the first one found would make the result
+// depend on Go's randomized map iteration order.
 func TestExtractExpiresAt_multipleNestedObjects_deterministic(t *testing.T) {
 	raw := map[string]json.RawMessage{
 		"claudeAiOauth": json.RawMessage(`{"accessToken":"x","expiresAt":2000000000}`),
@@ -1085,7 +1082,7 @@ func TestApplyClaude_noDbusBindWhenSocketMissing(t *testing.T) {
 	}
 }
 
-// ── copyFile / copyDir: symlinks must not be dereferenced (issue #3) ──────────
+// ── copyFile / copyDir: symlinks must not be dereferenced ──────────────────
 
 func TestCopyFile_refusesSymlink(t *testing.T) {
 	dir := t.TempDir()

@@ -11,7 +11,7 @@ import (
 	"github.com/enr/inner/internal/testutil"
 )
 
-func TestLoadProfile_basic(t *testing.T) {
+func TestLoadProfile_fullProfile_parsesEveryField(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	testutil.WriteProfile(t, dir, "myprofile", `
@@ -337,7 +337,7 @@ checks = [
 	}
 }
 
-func TestLoadProfileFromPath_basic(t *testing.T) {
+func TestLoadProfileFromPath_existingFile_parsesProfile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "myprofile.toml")

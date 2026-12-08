@@ -35,7 +35,7 @@ func TestResolveNetworkMode(t *testing.T) {
 
 // EffectiveNetworkMode is the RunConfig-side twin of the same fallback: a
 // RunConfig built by hand (tests, older callers) must still report a mode.
-func TestRunConfig_EffectiveNetworkMode(t *testing.T) {
+func TestRunConfig_effectiveNetworkMode(t *testing.T) {
 	t.Parallel()
 	if got := (RunConfig{Network: true}).EffectiveNetworkMode(); got != NetworkFull {
 		t.Errorf("legacy Network=true → %q, want %q", got, NetworkFull)

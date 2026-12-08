@@ -61,11 +61,11 @@ func TestLookupCustomChecksEnv(t *testing.T) {
 	}
 }
 
-// The regression this guards: under home = "isolated" the profile file lives in
-// the hidden home and `inner verify` sets no workdir, so nothing binds it back.
-// Re-reading the profile from inside the sandbox then failed silently and the
-// checks ran with a default context — network=false in particular, which made
-// every agent profile report a false "network restricted" failure.
+// Under home = "isolated" the profile file lives in the hidden home and
+// `inner verify` sets no workdir, so the profile cannot be re-read from inside
+// the sandbox. The checks must then take their context from the environment:
+// with a default context instead (network=false in particular) every agent
+// profile would report a false "network restricted" failure.
 func TestRunVerifyInside_usesEnvContextWhenProfileIsUnreadable(t *testing.T) {
 	app, _ := newRunTestApp(t)
 

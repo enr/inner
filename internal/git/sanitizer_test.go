@@ -173,10 +173,9 @@ func TestProcess_overrideEscapesValueInjection(t *testing.T) {
 	}
 }
 
-// TestProcess_overrideQuotesCarriageReturn reproduces issue #7: the quoting
-// switch had a `\r` case that emitted the literal `\n` escape (copy-pasted
-// from the `\n` case above it), silently turning a CR into a newline escape.
-// git's own config parser has no `\r` escape at all — a value containing the
+// TestProcess_overrideQuotesCarriageReturn: a CR in a value must not be
+// turned into a `\n` newline escape. git's own config parser has no `\r`
+// escape at all — a value containing the
 // two-char sequence `\` `r` is a fatal "bad config line" — so the fix must not
 // just swap in a `\r` escape either; it must emit a raw CR byte inside the
 // quotes, matching what `git config` itself writes (verified below against
@@ -305,9 +304,9 @@ func gitGet(t *testing.T, content, key string) (string, error) {
 	return strings.TrimRight(string(out), "\n"), err
 }
 
-// A three-part key ("url.<base>.insteadOf") names a subsection. It used to be
-// written as "[url]" plus a line git refuses to parse, which broke every git
-// command in the sandbox.
+// A three-part key ("url.<base>.insteadOf") names a subsection: it must be
+// written as [url "<base>"], since "[url]" plus a dotted line is a config git
+// refuses to parse, which would break every git command in the sandbox.
 func TestProcess_override_threePartKey(t *testing.T) {
 	t.Parallel()
 	out := Process("[user]\n\tname = x\n", nil, map[string]string{

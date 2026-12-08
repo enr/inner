@@ -1309,7 +1309,7 @@ func TestBuild_pathPrepend_withShimDir(t *testing.T) {
 
 func TestBuild_noPathPrepend_unchangedBehavior(t *testing.T) {
 	t.Parallel()
-	// Regression: without path_prepend, [env] set PATH is used as is.
+	// Without path_prepend, [env] set PATH is used as is.
 	iso := testIsolator(runtime.RuntimeInfo{})
 	got, _ := sandboxPath(t, iso, config.RunConfig{
 		Env: config.EnvConfig{
