@@ -258,7 +258,7 @@ func (a *App) profileShowRaw(w io.Writer, nameOrPath string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return fmt.Errorf("profile %q not found", nameOrPath)
+			return config.ProfileNotFoundf("profile %q not found", nameOrPath)
 		}
 		return err
 	}
@@ -627,7 +627,7 @@ func (a *App) profileEdit(_ io.Writer, name string) error {
 	path := a.loader.ResolveProfilePath(name)
 	if _, err := os.Stat(path); err != nil {
 		if os.IsNotExist(err) {
-			return fmt.Errorf("profile %q not found", name)
+			return config.ProfileNotFoundf("profile %q not found", name)
 		}
 		return err
 	}
@@ -651,7 +651,7 @@ func (a *App) profileClone(w io.Writer, src, dst string) error {
 	data, err := os.ReadFile(srcPath)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return fmt.Errorf("source profile %q not found", src)
+			return config.ProfileNotFoundf("source profile %q not found", src)
 		}
 		return err
 	}

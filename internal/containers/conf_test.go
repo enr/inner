@@ -41,8 +41,8 @@ func TestWriteOverride_systemd(t *testing.T) {
 }
 
 func TestWriteOverride_unknownManager(t *testing.T) {
-	if _, err := WriteOverride("kubelet"); err == nil {
-		t.Error("expected error for unknown cgroup manager")
+	if _, err := WriteOverride("kubelet"); err == nil || !strings.Contains(err.Error(), `unknown cgroup manager "kubelet"`) {
+		t.Errorf("err = %v, want an unknown-cgroup-manager error naming it", err)
 	}
 }
 

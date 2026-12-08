@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -1519,61 +1520,70 @@ capabilities   = ["claude"]
 	}
 }
 
-// --- path-traversal validation tests (issue #8) ---
+// --- path-traversal validation tests ---
 
-func TestLoadProfile_traversal_slashInName(t *testing.T) {
-	// A name containing "/" must be rejected before any filesystem access.
-	dir := t.TempDir()
-	// Place a valid TOML file one level above the profiles dir so that a
-	// naive filepath.Join(dir, "profiles", "../secret.toml") would reach it.
-	writeFile(t, filepath.Join(dir, "secret.toml"), `name = "secret"`)
-
-	l := NewLoader(dir)
-	_, err := l.LoadProfile("../secret")
-	if err == nil {
-		t.Fatal("LoadProfile with traversal name should return an error")
+func TestValidateProfileName(t *testing.T) {
+	cases := []struct {
+		name    string
+		wantErr bool
+	}{
+		{"claude", false},
+		{"my-prof_1.v2", false},
+		{"..", true},
+		{"../secret", true},
+		{"foo/../bar", true},
+		{"foo/bar", true},
+		{"/etc/passwd", true},
+		{`foo\bar`, true},
+		{"foo..bar", true},
 	}
-	if !strings.Contains(err.Error(), "invalid") {
-		t.Errorf("error should mention 'invalid', got: %v", err)
-	}
-}
-
-func TestLoadProfile_traversal_backslashInName(t *testing.T) {
-	l := NewLoader(t.TempDir())
-	_, err := l.LoadProfile(`foo\bar`)
-	if err == nil {
-		t.Fatal("LoadProfile with backslash in name should return an error")
-	}
-}
-
-func TestLoadProfile_traversal_dotdotName(t *testing.T) {
-	l := NewLoader(t.TempDir())
-	_, err := l.LoadProfile("..")
-	if err == nil {
-		t.Fatal("LoadProfile with '..' name should return an error")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := ValidateProfileName(tc.name)
+			if got := errors.Is(err, ErrInvalidProfileName); got != tc.wantErr {
+				t.Fatalf("ValidateProfileName(%q) = %v, want ErrInvalidProfileName: %v", tc.name, err, tc.wantErr)
+			}
+		})
 	}
 }
 
-func TestLoadProfile_traversal_dotdotComponent(t *testing.T) {
-	// Dotdot embedded in a longer name must also be caught.
-	l := NewLoader(t.TempDir())
-	_, err := l.LoadProfile("foo/../bar")
-	if err == nil {
-		t.Fatal("LoadProfile with '..' component should return an error")
+// Each traversal name is paired with the file it would reach if validation
+// were skipped. The file exists, so a "not found" error cannot mask a missing
+// validation: only ErrInvalidProfileName is accepted.
+func TestLoadProfile_traversalName_rejectedEvenWhenTargetExists(t *testing.T) {
+	cases := []struct {
+		name   string
+		target string // path, relative to the loader dir, that a naive join would read
+	}{
+		{"../secret", "secret.toml"},
+		{`foo\bar`, filepath.Join("profiles", `foo\bar.toml`)},
+		{"..", filepath.Join("profiles", "...toml")},
+		{"foo/../bar", filepath.Join("profiles", "bar.toml")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, filepath.Join(dir, tc.target), `name = "reached"`)
+
+			p, err := NewLoader(dir).LoadProfile(tc.name)
+
+			if !errors.Is(err, ErrInvalidProfileName) {
+				t.Fatalf("LoadProfile(%q) err = %v, want ErrInvalidProfileName", tc.name, err)
+			}
+			if p != nil {
+				t.Errorf("LoadProfile(%q) returned profile %q, want nil", tc.name, p.Name)
+			}
+		})
 	}
 }
 
-func TestLoadProfile_traversal_doesNotReachOutsideProfilesDir(t *testing.T) {
-	// Even if a valid TOML file is reachable via traversal, LoadProfile must
-	// not load it — the traversal error fires before any stat/open.
-	dir := t.TempDir()
-	// This file would be reached by name "../outside" without the fix.
-	writeFile(t, filepath.Join(dir, "outside.toml"), "name = \"outside\"\ndescription = \"should not be loaded\"")
-
-	l := NewLoader(dir)
-	_, err := l.LoadProfile("../outside")
-	if err == nil {
-		t.Fatal("LoadProfile with traversal must not load files outside the profiles dir")
+func TestLoadProfile_missingProfile_returnsErrProfileNotFound(t *testing.T) {
+	_, err := NewLoader(t.TempDir()).LoadProfile("absent")
+	if !errors.Is(err, ErrProfileNotFound) {
+		t.Fatalf("err = %v, want ErrProfileNotFound", err)
+	}
+	if errors.Is(err, ErrInvalidProfileName) {
+		t.Errorf("a valid name must not be reported as invalid: %v", err)
 	}
 }
 
@@ -2073,5 +2083,41 @@ func TestLoadProfileAuto_bareTomlFileInCwd(t *testing.T) {
 	}
 	if p.Name != "from-cwd" {
 		t.Errorf("Name = %q, want from-cwd", p.Name)
+	}
+}
+
+// [sandbox.limits] merges field by field across extends: a child that sets
+// only cpu keeps the parent's memory and pids, and an explicit zero-like value
+// in the child still wins over the parent.
+func TestLoadProfile_extends_mergesLimitsFieldByField(t *testing.T) {
+	cases := []struct {
+		name  string
+		child string
+		want  ResourceLimits
+	}{
+		{"child overrides cpu only", "[sandbox.limits]\ncpu = \"50%\"\n", ResourceLimits{Memory: "2G", CPU: "50%", Pids: 256}},
+		{"child overrides memory and pids", "[sandbox.limits]\nmemory = \"8G\"\npids = 64\n", ResourceLimits{Memory: "8G", CPU: "100%", Pids: 64}},
+		{"child explicitly clears memory", "[sandbox.limits]\nmemory = \"\"\n", ResourceLimits{Memory: "", CPU: "100%", Pids: 256}},
+		{"child without limits inherits all", "", ResourceLimits{Memory: "2G", CPU: "100%", Pids: 256}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, filepath.Join(dir, "profiles", "base.toml"),
+				"[sandbox.limits]\nmemory = \"2G\"\ncpu = \"100%\"\npids = 256\n")
+			writeFile(t, filepath.Join(dir, "profiles", "child.toml"), "extends = \"base\"\n"+tc.child)
+
+			p, err := NewLoader(dir).LoadProfile("child")
+
+			if err != nil {
+				t.Fatalf("LoadProfile: %v", err)
+			}
+			if p.Sandbox.Limits == nil {
+				t.Fatal("Sandbox.Limits = nil, want the merged limits")
+			}
+			if *p.Sandbox.Limits != tc.want {
+				t.Errorf("Sandbox.Limits = %+v, want %+v", *p.Sandbox.Limits, tc.want)
+			}
+		})
 	}
 }

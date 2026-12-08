@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/enr/inner/internal/config"
@@ -105,5 +107,21 @@ func TestPassSessionBusUnfiltered_abstractKeepsHostSockets(t *testing.T) {
 	passSessionBusUnfiltered(rc, "unix:abstract=/tmp/dbus-XXXX,guid=abc")
 	if !rc.KeepHostAbstractSockets {
 		t.Error("an abstract session bus must lift the abstract socket scope")
+	}
+}
+
+// A missing entrypoint must exit 127 like a shell would, before any Landlock
+// restriction is applied to the test process.
+func TestRunScope_commandNotFound_exits127(t *testing.T) {
+	var stderr bytes.Buffer
+
+	err := runScope(&stderr, []string{"inner-test-no-such-command"})
+
+	code, ok := exitCodeFromError(err)
+	if !ok || code != 127 {
+		t.Fatalf("runScope err = %v, want exit code 127", err)
+	}
+	if !strings.Contains(stderr.String(), "inner-test-no-such-command") {
+		t.Errorf("stderr = %q, want it to name the missing command", stderr.String())
 	}
 }

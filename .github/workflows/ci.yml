@@ -13,6 +13,13 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # The D-Bus proxy test runs a real dbus-daemon and xdg-dbus-proxy; without
+      # them it is skipped.
+      - name: Install test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dbus xdg-dbus-proxy
+
       - name: Run CI
         run: .sdlc/ci
 
@@ -64,9 +71,18 @@ jobs:
           .sdlc/build
           echo "$PWD/bin" >> "$GITHUB_PATH"
 
+      # E2E_STRICT turns an unexpected [SKIP] into a failure. The allowed skips
+      # are checks that need files only a developer's machine has (~/.claude,
+      # ~/.ssh, agent sockets, a podman socket).
       - name: e2e
+        env:
+          E2E_STRICT: "1"
+          E2E_ALLOWED_SKIPS: "not found, skipping|podman socket"
         run: .sdlc/e2e
 
       - name: e2e-security
         if: ${{ !cancelled() }}
+        env:
+          E2E_STRICT: "1"
+          E2E_ALLOWED_SKIPS: "ssh-agent|gpg-agent|claude|mvn not installed|systemd/private"
         run: .sdlc/e2e-security

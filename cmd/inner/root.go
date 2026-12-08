@@ -94,30 +94,39 @@ func exitCodeFromError(err error) (int, bool) {
 
 // expandAliases checks whether os.Args[1] matches a configured alias and, if
 // so, rewrites the cobra arg list by prepending the alias expansion.
-// Built-in commands are never shadowed: if the alias name collides with an
-// existing subcommand the alias is silently skipped.
 func expandAliases(root *cobra.Command, app *App) {
 	if len(os.Args) < 2 {
 		return
 	}
-	name := os.Args[1]
-	// Skip flags and built-in commands.
-	if strings.HasPrefix(name, "-") {
+	aliases, err := app.loader.Aliases()
+	if err != nil {
 		return
+	}
+	if expanded, ok := aliasArgs(root, aliases, os.Args[1:]); ok {
+		root.SetArgs(expanded)
+	}
+}
+
+// aliasArgs returns the command line args with a leading alias expanded, and
+// whether an alias applied. Built-in commands are never shadowed: if the alias
+// name collides with an existing subcommand the alias is silently skipped.
+// Flags are never treated as alias names.
+func aliasArgs(root *cobra.Command, aliases map[string]string, args []string) ([]string, bool) {
+	if len(args) == 0 || len(aliases) == 0 {
+		return nil, false
+	}
+	name := args[0]
+	if strings.HasPrefix(name, "-") {
+		return nil, false
 	}
 	if cmd, _, err := root.Find([]string{name}); err == nil && cmd != root {
-		return // built-in takes precedence
-	}
-	aliases, err := app.loader.Aliases()
-	if err != nil || len(aliases) == 0 {
-		return
+		return nil, false // built-in takes precedence
 	}
 	expansion, ok := aliases[name]
 	if !ok || strings.TrimSpace(expansion) == "" {
-		return
+		return nil, false
 	}
-	expanded := splitArgs(expansion)
-	root.SetArgs(append(expanded, os.Args[2:]...))
+	return append(splitArgs(expansion), args[1:]...), true
 }
 
 // splitArgs splits an alias expansion into arguments (see config.SplitArgs).

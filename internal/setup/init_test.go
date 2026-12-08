@@ -154,3 +154,71 @@ func TestDefaultProfiles_nonEmpty(t *testing.T) {
 		}
 	}
 }
+
+func TestInitLocal_freshWorkDir_createsProfilesDirAndProjectConfig(t *testing.T) {
+	workDir := t.TempDir()
+
+	r, err := InitLocal(workDir)
+
+	if err != nil {
+		t.Fatalf("InitLocal: %v", err)
+	}
+	profilesDir := filepath.Join(workDir, ".config", "inner", "profiles")
+	if fi, err := os.Stat(profilesDir); err != nil || !fi.IsDir() {
+		t.Fatalf("profiles dir %s not created: %v", profilesDir, err)
+	}
+	if len(r.DirsCreated) != 1 || r.DirsCreated[0] != profilesDir {
+		t.Errorf("DirsCreated = %v, want [%s]", r.DirsCreated, profilesDir)
+	}
+	if !r.ConfigCreated {
+		t.Error("ConfigCreated = false, want true on a fresh work dir")
+	}
+	data, err := os.ReadFile(filepath.Join(workDir, ".config", "inner.toml"))
+	if err != nil {
+		t.Fatalf("project config not written: %v", err)
+	}
+	if !strings.HasPrefix(string(data), "# inner project configuration") {
+		t.Errorf("project config does not start with the template header:\n%s", data)
+	}
+}
+
+func TestInitLocal_secondRun_isIdempotentAndKeepsUserConfig(t *testing.T) {
+	workDir := t.TempDir()
+	if _, err := InitLocal(workDir); err != nil {
+		t.Fatalf("first InitLocal: %v", err)
+	}
+	cfgPath := filepath.Join(workDir, ".config", "inner.toml")
+	const userContent = "default_profile = \"mine\"\n"
+	if err := os.WriteFile(cfgPath, []byte(userContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r, err := InitLocal(workDir)
+
+	if err != nil {
+		t.Fatalf("second InitLocal: %v", err)
+	}
+	if r.ConfigCreated || len(r.DirsCreated) != 0 {
+		t.Errorf("second run result = %+v, want nothing created", r)
+	}
+	if got, _ := os.ReadFile(cfgPath); string(got) != userContent {
+		t.Errorf("project config overwritten: got %q, want %q", got, userContent)
+	}
+}
+
+func TestInitLocal_configPathIsAFile_returnsError(t *testing.T) {
+	workDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(workDir, ".config"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// .config/inner exists as a file: the profiles dir cannot be created under it.
+	if err := os.WriteFile(filepath.Join(workDir, ".config", "inner"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := InitLocal(workDir)
+
+	if err == nil || !strings.Contains(err.Error(), ".config/inner/profiles") {
+		t.Errorf("err = %v, want an error about .config/inner/profiles", err)
+	}
+}

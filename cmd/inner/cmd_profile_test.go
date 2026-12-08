@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -260,8 +261,8 @@ func TestProfileShow_exists(t *testing.T) {
 func TestProfileShow_notFound(t *testing.T) {
 	app, _ := newTestApp(t)
 	err := app.profileShow(&bytes.Buffer{}, "nonexistent")
-	if err == nil {
-		t.Fatal("expected error for missing profile")
+	if !errors.Is(err, config.ErrProfileNotFound) {
+		t.Fatalf("err = %v, want config.ErrProfileNotFound", err)
 	}
 }
 
@@ -296,8 +297,8 @@ func TestResolveValidateNames_fromArgs(t *testing.T) {
 func TestResolveValidateNames_noArgsNoAll(t *testing.T) {
 	app, _ := newTestApp(t)
 	_, err := app.resolveValidateNames(nil, false)
-	if err == nil {
-		t.Fatal("expected error when no args and --all not set")
+	if err == nil || !strings.Contains(err.Error(), "--all") {
+		t.Fatalf("err = %v, want an error pointing to --all", err)
 	}
 }
 
@@ -394,8 +395,11 @@ func TestProfileNew_alreadyExists(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, "profiles", "exists.toml"), `name = "exists"`)
 
 	err := app.profileNew(&bytes.Buffer{}, "exists")
-	if err == nil {
-		t.Fatal("expected error when profile already exists")
+	if err == nil || !strings.Contains(err.Error(), `profile "exists" already exists`) {
+		t.Fatalf("err = %v, want an already-exists error naming the profile", err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, "profiles", "exists.toml")); string(data) != `name = "exists"` {
+		t.Errorf("existing profile overwritten: %q", data)
 	}
 }
 
@@ -437,8 +441,8 @@ func TestProfileEdit_exists(t *testing.T) {
 func TestProfileEdit_notFound(t *testing.T) {
 	app, _ := newTestApp(t)
 	err := app.profileEdit(&bytes.Buffer{}, "ghost")
-	if err == nil {
-		t.Fatal("expected error for missing profile")
+	if !errors.Is(err, config.ErrProfileNotFound) {
+		t.Fatalf("err = %v, want config.ErrProfileNotFound", err)
 	}
 }
 
@@ -511,8 +515,8 @@ func TestProfileClone_ok(t *testing.T) {
 func TestProfileClone_srcNotFound(t *testing.T) {
 	app, _ := newTestApp(t)
 	err := app.profileClone(&bytes.Buffer{}, "ghost", "copy")
-	if err == nil {
-		t.Fatal("expected error when src not found")
+	if !errors.Is(err, config.ErrProfileNotFound) {
+		t.Fatalf("err = %v, want config.ErrProfileNotFound", err)
 	}
 }
 
@@ -522,8 +526,11 @@ func TestProfileClone_dstExists(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, "profiles", "b.toml"), `name = "b"`)
 
 	err := app.profileClone(&bytes.Buffer{}, "a", "b")
-	if err == nil {
-		t.Fatal("expected error when dst already exists")
+	if err == nil || !strings.Contains(err.Error(), `destination profile "b" already exists`) {
+		t.Fatalf("err = %v, want an already-exists error naming the destination", err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, "profiles", "b.toml")); string(data) != `name = "b"` {
+		t.Errorf("destination overwritten: %q", data)
 	}
 }
 
@@ -922,8 +929,8 @@ func TestProfileInstallFromURL_http404(t *testing.T) {
 func TestProfileInstallFromURL_notURL(t *testing.T) {
 	app, _ := newTestApp(t)
 	err := app.profileInstallFromURL(&bytes.Buffer{}, "not-a-url", "", false, "")
-	if err == nil {
-		t.Fatal("expected error for non-URL, got nil")
+	if err == nil || !strings.Contains(err.Error(), "not a URL") {
+		t.Fatalf("err = %v, want a not-a-URL error", err)
 	}
 }
 

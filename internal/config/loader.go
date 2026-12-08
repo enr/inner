@@ -93,14 +93,34 @@ func (l *Loader) LocalProfilesDir() string {
 	return filepath.Join(l.WorkDir, ".config", "inner", "profiles")
 }
 
+// ErrInvalidProfileName is returned (wrapped) for a profile name that could
+// escape the profiles directory.
+var ErrInvalidProfileName = errors.New("invalid profile name")
+
+// ErrProfileNotFound is returned (wrapped) when a profile, by name or by path,
+// does not exist.
+var ErrProfileNotFound = errors.New("profile not found")
+
+// profileNotFoundError keeps the user-facing message while matching
+// ErrProfileNotFound under errors.Is.
+type profileNotFoundError struct{ msg string }
+
+func (e profileNotFoundError) Error() string        { return e.msg }
+func (e profileNotFoundError) Is(target error) bool { return target == ErrProfileNotFound }
+
+// ProfileNotFoundf formats a not-found error that matches ErrProfileNotFound.
+func ProfileNotFoundf(format string, a ...any) error {
+	return profileNotFoundError{msg: fmt.Sprintf(format, a...)}
+}
+
 // ValidateProfileName rejects names that could escape the profiles directory
 // via path-traversal sequences.
 func ValidateProfileName(name string) error {
 	if strings.ContainsAny(name, "/\\") {
-		return fmt.Errorf("invalid profile name %q: must not contain path separators", name)
+		return fmt.Errorf("%w %q: must not contain path separators", ErrInvalidProfileName, name)
 	}
-	if name == ".." || strings.Contains(name, "..") {
-		return fmt.Errorf("invalid profile name %q: must not contain '..'", name)
+	if strings.Contains(name, "..") {
+		return fmt.Errorf("%w %q: must not contain '..'", ErrInvalidProfileName, name)
 	}
 	return nil
 }
@@ -366,7 +386,7 @@ func (l *Loader) LoadProfile(name string) (*Profile, error) {
 	// Fall back to global profiles directory.
 	path := l.ProfilePath(name)
 	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return nil, fmt.Errorf("profile %q not found at %s", name, path)
+		return nil, ProfileNotFoundf("profile %q not found at %s", name, path)
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -386,7 +406,7 @@ func (l *Loader) LoadProfileFromPath(path string) (*Profile, error) {
 		abs = path
 	}
 	if _, err := os.Stat(abs); os.IsNotExist(err) {
-		return nil, fmt.Errorf("profile file not found: %s", abs)
+		return nil, ProfileNotFoundf("profile file not found: %s", abs)
 	}
 	p, err := l.loadProfilePath(abs, nil)
 	if err != nil {
@@ -432,7 +452,7 @@ func (l *Loader) LoadProfileAuto(nameOrPath string) (*Profile, error) {
 	}
 	path, ok := l.findProfileFile(nameOrPath)
 	if !ok {
-		return nil, fmt.Errorf("profile file not found: %s", nameOrPath)
+		return nil, ProfileNotFoundf("profile file not found: %s", nameOrPath)
 	}
 	return l.loadProfilePath(path, nil)
 }

@@ -239,8 +239,8 @@ func TestConfigEdit_localErrorsWhenNoWorkDir(t *testing.T) {
 	// WorkDir not set
 
 	err := app.configEdit(&bytes.Buffer{}, true)
-	if err == nil {
-		t.Fatal("expected error when WorkDir is not set, got nil")
+	if err == nil || !strings.Contains(err.Error(), "WorkDir not set") {
+		t.Fatalf("err = %v, want an error about the missing WorkDir", err)
 	}
 }
 

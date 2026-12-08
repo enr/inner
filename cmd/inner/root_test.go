@@ -28,3 +28,42 @@ func TestSplitArgs(t *testing.T) {
 		}
 	}
 }
+
+func TestAliasArgs(t *testing.T) {
+	app, _ := newTestApp(t)
+	root := buildRootCmd(app)
+	aliases := map[string]string{
+		"d":       `run -p dev --arg "fix it"`,
+		"version": "run -p shadow", // collides with a built-in
+		"blank":   "   ",
+	}
+	cases := []struct {
+		name   string
+		args   []string
+		want   []string
+		wantOK bool
+	}{
+		{"alias expanded, trailing args kept", []string{"d", "--dry-run"}, []string{"run", "-p", "dev", "--arg", "fix it", "--dry-run"}, true},
+		{"alias alone", []string{"d"}, []string{"run", "-p", "dev", "--arg", "fix it"}, true},
+		{"built-in never shadowed", []string{"version"}, nil, false},
+		{"flag is not an alias name", []string{"-d"}, nil, false},
+		{"unknown name", []string{"nope"}, nil, false},
+		{"blank expansion ignored", []string{"blank"}, nil, false},
+		{"no args", nil, nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := aliasArgs(root, aliases, tc.args)
+			if ok != tc.wantOK || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("aliasArgs(%q) = %#v, %v; want %#v, %v", tc.args, got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+}
+
+func TestAliasArgs_noAliasesConfigured_returnsFalse(t *testing.T) {
+	app, _ := newTestApp(t)
+	if got, ok := aliasArgs(buildRootCmd(app), nil, []string{"d"}); ok {
+		t.Errorf("aliasArgs with no aliases = %#v, true; want nil, false", got)
+	}
+}

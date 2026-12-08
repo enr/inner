@@ -14,7 +14,9 @@ go build ./...
 
 echo "==> test"
 set +e
-test_output=$(go test -count=1 -v ./... 2>&1)
+# -race and -shuffle catch order and concurrency dependencies; the coverage
+# profile spans packages so a function exercised only from cmd/inner counts.
+test_output=$(go test -count=1 -race -shuffle=on -v -coverpkg=./... -coverprofile=coverage.out ./... 2>&1)
 test_exit=$?
 set -e
 echo "$test_output" | grep -E "^(ok|FAIL|---)"
@@ -25,3 +27,12 @@ if [ $test_exit -ne 0 ]; then
   exit $test_exit
 fi
 echo "==> ok (${total} tests)"
+
+# Coverage floor: a drop below it means new code landed without tests.
+min_coverage="${MIN_COVERAGE:-80}"
+coverage=$(go tool cover -func=coverage.out | awk '/^total:/ { sub("%", "", $3); print $3 }')
+echo "==> coverage ${coverage}% (minimum ${min_coverage}%)"
+if awk -v c="$coverage" -v m="$min_coverage" 'BEGIN { exit !(c < m) }'; then
+  echo "==> FAILED — coverage below ${min_coverage}%"
+  exit 1
+fi

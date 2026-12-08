@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -119,8 +120,8 @@ func TestParseMount_invalidFormat(t *testing.T) {
 }
 
 func TestParseMount_invalidMode(t *testing.T) {
-	if _, err := parseMount("/src:/dest:readwrite"); err == nil {
-		t.Error("expected error for invalid mode")
+	if _, err := parseMount("/src:/dest:readwrite"); err == nil || !strings.Contains(err.Error(), `invalid mount mode "readwrite"`) {
+		t.Errorf("err = %v, want an invalid-mount-mode error naming the mode", err)
 	}
 }
 
@@ -500,8 +501,8 @@ func TestLoadArgsFile_basic(t *testing.T) {
 func TestLoadArgsFile_missing(t *testing.T) {
 	var w bytes.Buffer
 	_, err := loadArgsFile(&w, "/nonexistent/path/issue.md")
-	if err == nil {
-		t.Fatal("expected error for missing file")
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("err = %v, want fs.ErrNotExist", err)
 	}
 }
 
@@ -751,8 +752,8 @@ func TestRunSandbox_missingProfile(t *testing.T) {
 		profile: "nonexistent",
 		dryRun:  true,
 	}, nil)
-	if err == nil {
-		t.Fatal("expected error for missing profile")
+	if !errors.Is(err, config.ErrProfileNotFound) {
+		t.Fatalf("err = %v, want config.ErrProfileNotFound", err)
 	}
 }
 
