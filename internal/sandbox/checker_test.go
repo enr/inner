@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,7 +26,10 @@ func newChecker(t *testing.T) (*Checker, string) {
 		HomeDir:       home,
 		UsrDir:        t.TempDir(), // writable by default so checkUsrReadonly fails; override to ro
 		ShimMountPath: "/run/inner-shims-test",
-		dialFn:        blockedDialFn, // network blocked by default in tests
+		// A path that never exists, so no test depends on whether the host
+		// runs Docker (GitHub runners do, most dev machines do not).
+		DockerSocketPath: filepath.Join(t.TempDir(), "no-docker.sock"),
+		dialFn:           blockedDialFn, // network blocked by default in tests
 	}, home
 }
 
@@ -337,6 +341,7 @@ func TestCheck_dockerSocket_coversDockerDesktopSocket(t *testing.T) {
 
 	ch, _ := newChecker(t)
 	ch.HomeDir = home
+	ch.DockerSocketPath = "" // the default list, which this test is about
 	ch.dialFn = net.DialTimeout
 	r := ch.checkDockerSocket()
 	if r.Passed {
@@ -721,12 +726,15 @@ func TestRun_checksOverlap(t *testing.T) {
 	ch, _ := newChecker(t)
 	marker := filepath.Join(t.TempDir(), "custom-started")
 	ch.Custom = []config.CustomCheck{{Name: "marker", Cmd: "touch " + marker}}
-	var overlapped bool
+	// dialFn is shared by every check that dials (the network probe, and the
+	// docker-socket check on a host that has one), and they run concurrently:
+	// the flag must be safe to set from several goroutines.
+	var overlapped atomic.Bool
 	ch.dialFn = func(string, string, time.Duration) (net.Conn, error) {
 		deadline := time.Now().Add(5 * time.Second)
 		for time.Now().Before(deadline) {
 			if _, err := os.Stat(marker); err == nil {
-				overlapped = true
+				overlapped.Store(true)
 				break
 			}
 			time.Sleep(10 * time.Millisecond)
@@ -734,7 +742,7 @@ func TestRun_checksOverlap(t *testing.T) {
 		return blockedDialFn("", "", 0)
 	}
 	ch.Run()
-	if !overlapped {
+	if !overlapped.Load() {
 		t.Error("the custom check did not start while the network probe was running: the checks ran in sequence")
 	}
 }
