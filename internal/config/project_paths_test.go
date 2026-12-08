@@ -55,9 +55,11 @@ func TestResolveAliasProfiles(t *testing.T) {
 		{`run --arg "a b" -p x.toml`, `run --arg "a b" -p /r/x.toml`},
 	}
 	for _, c := range cases {
-		if got := resolveAliasProfiles(c.in, "/r"); got != c.want {
-			t.Errorf("resolveAliasProfiles(%q) = %q, want %q", c.in, got, c.want)
-		}
+		t.Run(c.in, func(t *testing.T) {
+			if got := resolveAliasProfiles(c.in, "/r"); got != c.want {
+				t.Errorf("resolveAliasProfiles(%q) = %q, want %q", c.in, got, c.want)
+			}
+		})
 	}
 	// Quoted results must split back to the resolved path.
 	got := SplitArgs(resolveAliasProfiles(`run -p "it's dir/x.toml"`, "/r"))

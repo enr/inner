@@ -25,10 +25,12 @@ func TestMountFsType(t *testing.T) {
 		{"/home/other", "", false},
 	}
 	for _, c := range cases {
-		got, found := mountFsType(sampleMountInfo, c.mountPoint)
-		if found != c.wantFound || got != c.wantType {
-			t.Errorf("mountFsType(%q) = (%q, %v), want (%q, %v)", c.mountPoint, got, found, c.wantType, c.wantFound)
-		}
+		t.Run(c.mountPoint, func(t *testing.T) {
+			got, found := mountFsType(sampleMountInfo, c.mountPoint)
+			if found != c.wantFound || got != c.wantType {
+				t.Errorf("mountFsType(%q) = (%q, %v), want (%q, %v)", c.mountPoint, got, found, c.wantType, c.wantFound)
+			}
+		})
 	}
 }
 

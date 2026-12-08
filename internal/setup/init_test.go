@@ -48,7 +48,7 @@ func TestInit_doesNotOverwriteExisting(t *testing.T) {
 		t.Fatalf("Init: %v", err)
 	}
 
-	data, _ := os.ReadFile(dest)
+	data := mustReadFile(t, dest)
 	if string(data) != custom {
 		t.Errorf("Init overwrote existing profile; got: %q", string(data))
 	}
@@ -109,7 +109,7 @@ func TestResetProfiles_overwritesDefaults(t *testing.T) {
 	}
 
 	// File must be restored to embedded content.
-	data, _ := os.ReadFile(shellPath)
+	data := mustReadFile(t, shellPath)
 	if string(data) == "# corrupted" {
 		t.Error("ResetProfiles did not overwrite the corrupted profile")
 	}

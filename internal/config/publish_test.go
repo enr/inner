@@ -20,14 +20,16 @@ func TestParsePublish(t *testing.T) {
 		{" 9000 ", PortPublish{"127.0.0.1", 9000, 9000}},
 	}
 	for _, c := range cases {
-		got, err := ParsePublish(c.in)
-		if err != nil {
-			t.Errorf("ParsePublish(%q): %v", c.in, err)
-			continue
-		}
-		if got != c.want {
-			t.Errorf("ParsePublish(%q) = %+v, want %+v", c.in, got, c.want)
-		}
+		t.Run(c.in, func(t *testing.T) {
+			got, err := ParsePublish(c.in)
+			if err != nil {
+				t.Errorf("ParsePublish(%q): %v", c.in, err)
+				return
+			}
+			if got != c.want {
+				t.Errorf("ParsePublish(%q) = %+v, want %+v", c.in, got, c.want)
+			}
+		})
 	}
 }
 

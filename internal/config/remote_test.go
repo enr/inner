@@ -22,9 +22,11 @@ func TestIsURL(t *testing.T) {
 		{"", false},
 	}
 	for _, tt := range tests {
-		if got := IsURL(tt.input); got != tt.want {
-			t.Errorf("IsURL(%q) = %v, want %v", tt.input, got, tt.want)
-		}
+		t.Run(tt.input, func(t *testing.T) {
+			if got := IsURL(tt.input); got != tt.want {
+				t.Errorf("IsURL(%q) = %v, want %v", tt.input, got, tt.want)
+			}
+		})
 	}
 }
 

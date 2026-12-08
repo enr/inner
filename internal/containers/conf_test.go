@@ -34,7 +34,7 @@ func TestWriteOverride_systemd(t *testing.T) {
 	}
 	defer os.RemoveAll(filepath.Dir(path))
 
-	b, _ := os.ReadFile(path)
+	b := mustReadFile(t, path)
 	if !strings.Contains(string(b), `cgroup_manager = "systemd"`) {
 		t.Errorf("unexpected content:\n%s", b)
 	}

@@ -23,10 +23,12 @@ func TestExpandPath(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		got := ExpandPath(c.input)
-		if got != c.want {
-			t.Errorf("ExpandPath(%q) = %q, want %q", c.input, got, c.want)
-		}
+		t.Run(c.input, func(t *testing.T) {
+			got := ExpandPath(c.input)
+			if got != c.want {
+				t.Errorf("ExpandPath(%q) = %q, want %q", c.input, got, c.want)
+			}
+		})
 	}
 }
 
@@ -49,10 +51,12 @@ func TestExpandPathUID(t *testing.T) {
 		{"/run/user/${UID}/podman.sock", "/run/user/" + uid + "/podman.sock"},
 	}
 	for _, c := range cases {
-		got := ExpandPath(c.input)
-		if got != c.want {
-			t.Errorf("ExpandPath(%q) = %q, want %q", c.input, got, c.want)
-		}
+		t.Run(c.input, func(t *testing.T) {
+			got := ExpandPath(c.input)
+			if got != c.want {
+				t.Errorf("ExpandPath(%q) = %q, want %q", c.input, got, c.want)
+			}
+		})
 	}
 }
 

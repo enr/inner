@@ -155,16 +155,18 @@ func TestValidate_gitDir(t *testing.T) {
 		{"protect", true, false},
 	}
 	for _, c := range cases {
-		p := &config.Profile{
-			Sandbox:    config.SandboxConfig{GitDir: c.mode},
-			Entrypoint: config.EntrypointConfig{Interactive: true},
-		}
-		r := Validate(p, "")
-		if got := issuesContain(r, LevelError, "git_dir"); got != c.wantError {
-			t.Errorf("git_dir = %q: error = %v, want %v (%v)", c.mode, got, c.wantError, r.Issues)
-		}
-		if got := issuesContain(r, LevelWarning, "git_dir"); got != c.wantWarn {
-			t.Errorf("git_dir = %q: warning = %v, want %v (%v)", c.mode, got, c.wantWarn, r.Issues)
-		}
+		t.Run(c.mode, func(t *testing.T) {
+			p := &config.Profile{
+				Sandbox:    config.SandboxConfig{GitDir: c.mode},
+				Entrypoint: config.EntrypointConfig{Interactive: true},
+			}
+			r := Validate(p, "")
+			if got := issuesContain(r, LevelError, "git_dir"); got != c.wantError {
+				t.Errorf("git_dir = %q: error = %v, want %v (%v)", c.mode, got, c.wantError, r.Issues)
+			}
+			if got := issuesContain(r, LevelWarning, "git_dir"); got != c.wantWarn {
+				t.Errorf("git_dir = %q: warning = %v, want %v (%v)", c.mode, got, c.wantWarn, r.Issues)
+			}
+		})
 	}
 }

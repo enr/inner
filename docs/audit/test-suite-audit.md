@@ -16,7 +16,26 @@ Verifiche eseguite:
 
 ---
 
-## 1. Valutazione sintetica
+## 0. Stato delle correzioni (2026-12-08)
+
+Tutte le issue di priorità **Alta** e **Media** (T-01 … T-12) sono state risolte. Le issue di priorità **Bassa** (T-13 … T-18) restano aperte, tranne le parti assorbite nelle correzioni elencate qui sotto.
+
+| ID | Correzione |
+|---|---|
+| T-01 | Aggiunti i sentinel `config.ErrInvalidProfileName` e `config.ErrProfileNotFound`, che `errors.Is` riconosce e che lasciano invariati i messaggi per l'utente. Aggiunto un test a tabella diretto su `ValidateProfileName`. Nei test di traversal il file bersaglio ora esiste davvero, così un "not found" non può nascondere una validazione mancante. Con la validazione disattivata, tutti i casi ora falliscono. |
+| T-02 | Nuovi test per `readSubIDRange` e `buildIDMapArgs` (`idmap_test.go`), per `mergeResourceLimits` (merge campo per campo lungo `extends`), per `InitLocal` e per `runScope` (exit 127). `expandAliases` è stata separata nella funzione pura `aliasArgs`, testata a tabella. |
+| T-03 | Gli e2e di rete ora usano un server HTTP locale sul loopback dell'host, quindi non dipendono più da google.com. Un check negativo passa solo se la sandbox è partita (sentinella `SANDBOX_UP`) e curl esce con codice 6 o 7. |
+| T-04 | Asserzioni `errors.Is` sui sentinel e su `fs.ErrNotExist`, oppure sul messaggio specifico, in circa 30 test che prima verificavano solo `err != nil`. Il test `extends_traversal_bareNameSlash` dichiarava un comportamento opposto alla documentazione e passava per caso: è stato sostituito da un test del comportamento documentato (un valore con `/` è un path di file). |
+| T-05 | Introdotto il seam `clock` in `cmd/inner`. I test in `boundary_test.go` coprono i boundary di token, retention dei log e dimensione degli args file. Le 5 mutazioni `>`/`>=` che prima sopravvivevano ora vengono rilevate. |
+| T-06 | Margini temporali allargati: idle timeout di 1 s con pause da 100 ms (10x), RequestTimeout lontano dalla finestra di probe, child del relay che vive 2 s. |
+| T-07 | Helper `withTempHome` e `makeFakeHome` nei test. La suite passa anche con `HOME` non impostata. Il test del gitconfig ora usa un `.gitconfig` controllato e verifica davvero cosa viene rimosso. |
+| T-08 | CI: `go test` gira con `-race -shuffle=on` e con copertura cross-package, con una soglia minima dell'80% (`MIN_COVERAGE`). Il job `ci` ora installa `dbus` e `xdg-dbus-proxy`. Gli e2e hanno una modalità `E2E_STRICT`: uno skip che non corrisponde a `E2E_ALLOWED_SKIPS` fa fallire il job. |
+| T-09 | Aggiunti gli helper `mustReadFile` e `mustWriteFile`. Le chiamate `os.WriteFile`, `MkdirAll`, `Symlink` e `Chmod` usate nell'Arrange ora controllano sempre l'errore. |
+| T-10 | Tutti i test a tabella usano `t.Run`. |
+| T-11 | `wrapWithLimits` è verificato sul vettore di argomenti esatto (`slices.Equal`), non su sottostringhe. |
+| T-12 | Lo skip condizionato sulla precondizione è diventato `t.Fatal`. Anche `git init` fallito è ora un fallimento del test, non uno skip. |
+
+## 1. Valutazione sintetica (stato iniziale)
 
 **Score complessivo: 78 / 100**
 

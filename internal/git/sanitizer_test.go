@@ -422,7 +422,7 @@ func TestSanitizeFrom_missingSourceProducesEmptyFile(t *testing.T) {
 	}
 	defer os.RemoveAll(filepath.Dir(path))
 
-	data, _ := os.ReadFile(path)
+	data := mustReadFile(t, path)
 	if strings.TrimSpace(string(data)) != "" {
 		t.Errorf("expected empty file for missing source, got: %q", string(data))
 	}
@@ -477,11 +477,13 @@ func TestParseSectionName(t *testing.T) {
 		{"[unclosed", "", false},
 	}
 	for _, c := range cases {
-		name, ok := parseSectionName(c.line)
-		if ok != c.ok || name != c.name {
-			t.Errorf("parseSectionName(%q) = (%q, %v), want (%q, %v)",
-				c.line, name, ok, c.name, c.ok)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			name, ok := parseSectionName(c.line)
+			if ok != c.ok || name != c.name {
+				t.Errorf("parseSectionName(%q) = (%q, %v), want (%q, %v)",
+					c.line, name, ok, c.name, c.ok)
+			}
+		})
 	}
 }
 
@@ -501,11 +503,13 @@ func TestParseKeyName(t *testing.T) {
 		{"no-equals-sign", "", false},
 	}
 	for _, c := range cases {
-		key, ok := parseKeyName(c.line)
-		if ok != c.ok || key != c.key {
-			t.Errorf("parseKeyName(%q) = (%q, %v), want (%q, %v)",
-				c.line, key, ok, c.key, c.ok)
-		}
+		t.Run(c.line, func(t *testing.T) {
+			key, ok := parseKeyName(c.line)
+			if ok != c.ok || key != c.key {
+				t.Errorf("parseKeyName(%q) = (%q, %v), want (%q, %v)",
+					c.line, key, ok, c.key, c.ok)
+			}
+		})
 	}
 }
 
@@ -538,12 +542,12 @@ func sanitizeFiles(t *testing.T, files map[string]string, sources []string, cfg 
 	// Move the result to out so includeIf paths (rewritten to out) resolve.
 	entries, _ := os.ReadDir(filepath.Dir(path))
 	for _, e := range entries {
-		data, _ := os.ReadFile(filepath.Join(filepath.Dir(path), e.Name()))
+		data := mustReadFile(t, filepath.Join(filepath.Dir(path), e.Name()))
 		if err := os.WriteFile(filepath.Join(out, e.Name()), data, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	data, _ := os.ReadFile(filepath.Join(out, MainFile))
+	data := mustReadFile(t, filepath.Join(out, MainFile))
 	return out, string(data)
 }
 
@@ -602,15 +606,18 @@ func TestSanitizeFrom_overrideWinsOverInclude(t *testing.T) {
 // includeIf is conditional, so its target is copied, sanitized, next to the
 // main file and the path rewritten; the condition keeps working.
 func TestSanitizeFrom_includeIfCopiedAndStripped(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not on PATH")
+	}
 	repo := t.TempDir()
-	if err := exec.Command("git", "init", "-q", repo).Run(); err != nil {
-		t.Skip("git init failed")
+	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
 	}
 	dir, out := sanitizeFiles(t, map[string]string{
 		".gitconfig": "[user]\n\temail = me@home\n[includeIf \"gitdir:" + repo + "/\"]\n\tpath = work.inc\n",
 		"work.inc":   "[user]\n\temail = me@work\n[credential]\n\thelper = store\n",
 	}, []string{".gitconfig"}, &config.GitConfig{StripSections: []string{"credential"}})
-	inc, _ := os.ReadFile(filepath.Join(dir, "include-0.config"))
+	inc := mustReadFile(t, filepath.Join(dir, "include-0.config"))
 	if strings.Contains(string(inc), "helper") {
 		t.Errorf("credential helper survived in the includeIf copy:\n%s", inc)
 	}

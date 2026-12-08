@@ -74,9 +74,8 @@ func TestListLogs_skipsNonLogFiles(t *testing.T) {
 	now := time.Now()
 	writeLogFile(t, dir, "run-1", now, "content")
 	// Write a non-.log file.
-	os.WriteFile(filepath.Join(dir, "run-1.summary"), []byte("summary"), 0o644)
-	os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("notes"), 0o644)
-
+	mustWriteFile(t, filepath.Join(dir, "run-1.summary"), []byte("summary"), 0o644)
+	mustWriteFile(t, filepath.Join(dir, "notes.txt"), []byte("notes"), 0o644)
 	logs, err := listLogs(dir)
 	if err != nil {
 		t.Fatalf("listLogs: %v", err)
@@ -185,8 +184,7 @@ func TestLogClean_deletesSummaryToo(t *testing.T) {
 	writeLogFile(t, logsDir, "20230101-000000-old", old, "old log")
 	// Write a matching summary file.
 	summaryPath := filepath.Join(logsDir, "20230101-000000-old.summary")
-	os.WriteFile(summaryPath, []byte("summary"), 0o644)
-
+	mustWriteFile(t, summaryPath, []byte("summary"), 0o644)
 	var buf bytes.Buffer
 	if err := app.logClean(&buf, 30, false); err != nil {
 		t.Fatalf("logClean: %v", err)

@@ -65,15 +65,17 @@ func TestCapabilityRegistry_explainMatchesExplainFunctions(t *testing.T) {
 		{"opencode", 2},
 	}
 	for _, tc := range cases {
-		cap, ok := capabilityRegistry[tc.name]
-		if !ok {
-			t.Errorf("capabilityRegistry[%q] missing", tc.name)
-			continue
-		}
-		e := cap.Explain()
-		if len(e.Mounts) != tc.wantLen {
-			t.Errorf("capabilityRegistry[%q].Explain() returned %d mounts, want %d",
-				tc.name, len(e.Mounts), tc.wantLen)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			cap, ok := capabilityRegistry[tc.name]
+			if !ok {
+				t.Errorf("capabilityRegistry[%q] missing", tc.name)
+				return
+			}
+			e := cap.Explain()
+			if len(e.Mounts) != tc.wantLen {
+				t.Errorf("capabilityRegistry[%q].Explain() returned %d mounts, want %d",
+					tc.name, len(e.Mounts), tc.wantLen)
+			}
+		})
 	}
 }

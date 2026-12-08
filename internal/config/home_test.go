@@ -155,9 +155,11 @@ func TestReexposedInHome(t *testing.T) {
 		{"/home/tester/.ssh/id_rsa", false},
 	}
 	for _, c := range cases {
-		if got := rc.ReexposedInHome(c.path); got != c.want {
-			t.Errorf("ReexposedInHome(%q) = %v, want %v", c.path, got, c.want)
-		}
+		t.Run(c.path, func(t *testing.T) {
+			if got := rc.ReexposedInHome(c.path); got != c.want {
+				t.Errorf("ReexposedInHome(%q) = %v, want %v", c.path, got, c.want)
+			}
+		})
 	}
 }
 

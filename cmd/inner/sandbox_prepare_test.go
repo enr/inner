@@ -81,8 +81,11 @@ func TestPrepareSandbox_rollsBackEarlierStepsOnFailure(t *testing.T) {
 	if cleanup != nil {
 		t.Error("a failed prepareSandbox must return a nil cleanup, not one the caller might defer twice")
 	}
+	// Precondition, not an optional path: the shim step must have run before
+	// the failing safe-rw step, otherwise this test proves nothing. A reorder
+	// of the steps must fail here, not turn the test into a silent skip.
 	if rc.ShimDir == "" {
-		t.Skip("shim step did not run; nothing to assert about rollback")
+		t.Fatal("precondition: the shim step must run before the failing safe-rw step")
 	}
 	if _, statErr := os.Stat(rc.ShimDir); !os.IsNotExist(statErr) {
 		t.Errorf("shim dir leaked after a failed prepare: %v", statErr)

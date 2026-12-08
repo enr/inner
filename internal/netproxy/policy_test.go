@@ -149,13 +149,15 @@ func TestAllowsHost_denyWins(t *testing.T) {
 		// the matching addition is the safe direction.
 		{"sentry.io:8443", false},
 	} {
-		target, err := ParseTarget(tc.target)
-		if err != nil {
-			t.Fatalf("ParseTarget(%q): %v", tc.target, err)
-		}
-		if allowed := p.AllowsHost(target) == nil; allowed != tc.allowed {
-			t.Errorf("%s → allowed=%v, want %v", tc.target, allowed, tc.allowed)
-		}
+		t.Run(tc.target, func(t *testing.T) {
+			target, err := ParseTarget(tc.target)
+			if err != nil {
+				t.Fatalf("ParseTarget(%q): %v", tc.target, err)
+			}
+			if allowed := p.AllowsHost(target) == nil; allowed != tc.allowed {
+				t.Errorf("%s → allowed=%v, want %v", tc.target, allowed, tc.allowed)
+			}
+		})
 	}
 }
 
@@ -168,10 +170,15 @@ func TestAllowsHost_denyWildcard(t *testing.T) {
 		{"public.example.com:443", true},
 		{"db.internal.example.com:443", false},
 	} {
-		target, _ := ParseTarget(tc.target)
-		if allowed := p.AllowsHost(target) == nil; allowed != tc.allowed {
-			t.Errorf("%s → allowed=%v, want %v", tc.target, allowed, tc.allowed)
-		}
+		t.Run(tc.target, func(t *testing.T) {
+			target, err := ParseTarget(tc.target)
+			if err != nil {
+				t.Fatalf("ParseTarget(%q): %v", tc.target, err)
+			}
+			if allowed := p.AllowsHost(target) == nil; allowed != tc.allowed {
+				t.Errorf("%s → allowed=%v, want %v", tc.target, allowed, tc.allowed)
+			}
+		})
 	}
 }
 

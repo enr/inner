@@ -130,9 +130,11 @@ block = ["curl"]
 		{"verify.custom.checks", "mid-check", "mid"},
 	}
 	for _, c := range cases {
-		if got := explainedLayer(t, e, c.key, c.item); got != c.want {
-			t.Errorf("%s %q: layer = %q, want %q", c.key, c.item, got, c.want)
-		}
+		t.Run(c.key, func(t *testing.T) {
+			if got := explainedLayer(t, e, c.key, c.item); got != c.want {
+				t.Errorf("%s %q: layer = %q, want %q", c.key, c.item, got, c.want)
+			}
+		})
 	}
 
 	// The merged profile is exactly what a run would load.

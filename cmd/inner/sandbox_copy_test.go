@@ -37,7 +37,7 @@ func TestCopyDir_skipsFIFO(t *testing.T) {
 	if err := syscall.Mkfifo(filepath.Join(src, "fifo"), 0o600); err != nil {
 		t.Skipf("mkfifo: %v", err)
 	}
-	os.WriteFile(filepath.Join(src, "a.txt"), []byte("a"), 0o644) //nolint:errcheck
+	mustWriteFile(t, filepath.Join(src, "a.txt"), []byte("a"), 0o644)
 	dst := filepath.Join(t.TempDir(), "dst")
 	if err := copyDir(src, dst); err != nil {
 		t.Fatalf("copyDir: %v", err)
@@ -53,7 +53,7 @@ func TestCopyDir_skipsFIFO(t *testing.T) {
 func TestCopyFile_dropsSpecialModeBits(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "tool")
-	os.WriteFile(src, []byte("#!/bin/sh\n"), 0o755) //nolint:errcheck
+	mustWriteFile(t, src, []byte("#!/bin/sh\n"), 0o755)
 	if err := os.Chmod(src, 0o755|os.ModeSetuid); err != nil {
 		t.Skip(err)
 	}
@@ -75,7 +75,7 @@ func TestCopyFile_dropsSpecialModeBits(t *testing.T) {
 func TestCopySettingsStripped_followsDotfileSymlink(t *testing.T) {
 	dotfiles := t.TempDir()
 	real := filepath.Join(dotfiles, "settings.json")
-	os.WriteFile(real, []byte(`{"model":"opus","mcpServers":{"x":{}}}`), 0o644) //nolint:errcheck
+	mustWriteFile(t, real, []byte(`{"model":"opus","mcpServers":{"x":{}}}`), 0o644)
 	claudeDir := t.TempDir()
 	link := filepath.Join(claudeDir, "settings.json")
 	if err := os.Symlink(real, link); err != nil {
@@ -85,7 +85,7 @@ func TestCopySettingsStripped_followsDotfileSymlink(t *testing.T) {
 	if err := copySettingsStripped(link, dst); err != nil {
 		t.Fatalf("copySettingsStripped: %v", err)
 	}
-	data, _ := os.ReadFile(dst)
+	data := mustReadFile(t, dst)
 	if !strings.Contains(string(data), `"model":"opus"`) || strings.Contains(string(data), "mcpServers") {
 		t.Errorf("copy = %s", data)
 	}
@@ -97,8 +97,10 @@ func TestCopySettingsStripped_refusesLinkIntoHiddenPath(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	dockerCfg := filepath.Join(home, ".docker", "config.json")
-	os.MkdirAll(filepath.Dir(dockerCfg), 0o700)                                   //nolint:errcheck
-	os.WriteFile(dockerCfg, []byte(`{"auths":{"r":{"auth":"c2VjcmV0"}}}`), 0o600) //nolint:errcheck
+	if err := os.MkdirAll(filepath.Dir(dockerCfg), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	mustWriteFile(t, dockerCfg, []byte(`{"auths":{"r":{"auth":"c2VjcmV0"}}}`), 0o600)
 	link := filepath.Join(home, ".claude-settings.json")
 	if err := os.Symlink(dockerCfg, link); err != nil {
 		t.Fatal(err)
@@ -116,7 +118,7 @@ func TestCopySettingsStripped_refusesLinkIntoHiddenPath(t *testing.T) {
 // would expose — not an empty directory.
 func TestApplyGenericSafeMounts_symlinkedSource(t *testing.T) {
 	realDir := t.TempDir()
-	os.WriteFile(filepath.Join(realDir, "f.txt"), []byte("data"), 0o644) //nolint:errcheck
+	mustWriteFile(t, filepath.Join(realDir, "f.txt"), []byte("data"), 0o644)
 	link := filepath.Join(t.TempDir(), "link")
 	if err := os.Symlink(realDir, link); err != nil {
 		t.Fatal(err)
@@ -136,9 +138,11 @@ func TestApplyGenericSafeMounts_symlinkedSource(t *testing.T) {
 // The error for a symlinked required file says what to do about it.
 func TestCopyFile_symlinkErrorIsActionable(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "real"), []byte("x"), 0o600) //nolint:errcheck
+	mustWriteFile(t, filepath.Join(dir, "real"), []byte("x"), 0o600)
 	link := filepath.Join(dir, ".credentials.json")
-	os.Symlink(filepath.Join(dir, "real"), link) //nolint:errcheck
+	if err := os.Symlink(filepath.Join(dir, "real"), link); err != nil {
+		t.Fatal(err)
+	}
 	err := copyFile(link, filepath.Join(dir, "dst"))
 	if err == nil || !strings.Contains(err.Error(), "replace it with a regular file") {
 		t.Errorf("err = %v", err)

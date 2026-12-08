@@ -240,10 +240,12 @@ func TestValidate_publish(t *testing.T) {
 		{"non-loopback", config.SandboxConfig{Publish: []string{"0.0.0.0:8080"}}, LevelWarning, "other machines"},
 	}
 	for _, c := range cases {
-		p := &config.Profile{Sandbox: c.sandbox, Entrypoint: config.EntrypointConfig{Interactive: true}}
-		if r := Validate(p, ""); !issuesContain(r, c.level, c.want) {
-			t.Errorf("%s: want a %s containing %q, got %v", c.name, c.level, c.want, r.Issues)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			p := &config.Profile{Sandbox: c.sandbox, Entrypoint: config.EntrypointConfig{Interactive: true}}
+			if r := Validate(p, ""); !issuesContain(r, c.level, c.want) {
+				t.Errorf("%s: want a %s containing %q, got %v", c.name, c.level, c.want, r.Issues)
+			}
+		})
 	}
 
 	p := &config.Profile{Sandbox: config.SandboxConfig{Publish: []string{"8080"}}, Entrypoint: config.EntrypointConfig{Interactive: true}}

@@ -192,7 +192,7 @@ func TestConfigEdit_globalExistingFileNotOverwritten(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	data, _ := os.ReadFile(filepath.Join(dir, "config.toml"))
+	data := mustReadFile(t, filepath.Join(dir, "config.toml"))
 	if string(data) != original {
 		t.Errorf("existing config was overwritten: got %q", string(data))
 	}

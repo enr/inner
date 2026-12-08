@@ -313,13 +313,15 @@ func TestApplyOverrides_workdirNotRemapped(t *testing.T) {
 		{"same path mount", config.Mount{Src: "/p/app", Dest: "/p/app", Mode: "ro"}, "/p/app"},
 		{"prefix sibling", config.Mount{Src: "/h/app", Dest: "/ws/app", Mode: "rw"}, "/ws/application"},
 	} {
-		rc := &config.RunConfig{Mounts: []config.Mount{tc.mount}}
-		if err := applyOverrides(rc, runCLIFlags{workdir: tc.wd}, nil); err != nil {
-			t.Fatal(err)
-		}
-		if len(rc.Mounts) != 2 {
-			t.Errorf("%s: expected workdir mount, got %+v", tc.name, rc.Mounts)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			rc := &config.RunConfig{Mounts: []config.Mount{tc.mount}}
+			if err := applyOverrides(rc, runCLIFlags{workdir: tc.wd}, nil); err != nil {
+				t.Fatal(err)
+			}
+			if len(rc.Mounts) != 2 {
+				t.Errorf("expected workdir mount, got %+v", rc.Mounts)
+			}
+		})
 	}
 }
 
@@ -936,9 +938,7 @@ func TestWrapWithLimits_nestedUserNs_skipsWrapping(t *testing.T) {
 
 func TestWrapWithLimits_noSystemdRun(t *testing.T) {
 	// systemd-run not in PATH → warning, cmd returned unchanged.
-	origPATH := os.Getenv("PATH")
 	t.Setenv("PATH", t.TempDir()) // empty PATH → systemd-run not found
-	defer os.Setenv("PATH", origPATH)
 
 	limits := config.ResourceLimits{Memory: "2G"}
 	orig := exec.Command("bwrap", "--", "/bin/sh")
@@ -955,72 +955,66 @@ func TestWrapWithLimits_noSystemdRun(t *testing.T) {
 	}
 }
 
-func TestWrapWithLimits_wrapsCorrectly(t *testing.T) {
-	// Simulate an active systemd user session.
+// withFakeSystemdRun simulates an active systemd user session and puts a
+// stub systemd-run first on PATH.
+func withFakeSystemdRun(t *testing.T) {
+	t.Helper()
 	orig := systemdUserSessionAvailableFn
 	systemdUserSessionAvailableFn = func() bool { return true }
 	t.Cleanup(func() { systemdUserSessionAvailableFn = orig })
-
-	// Create a fake systemd-run in a temp dir.
 	fakeDir := t.TempDir()
-	fakeBin := filepath.Join(fakeDir, "systemd-run")
-	if err := os.WriteFile(fakeBin, []byte("#!/bin/sh\nexec \"$@\"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", fakeDir+":"+os.Getenv("PATH"))
+	mustWriteFile(t, filepath.Join(fakeDir, "systemd-run"), []byte("#!/bin/sh\nexec \"$@\"\n"), 0o755)
+	t.Setenv("PATH", fakeDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
 
+func TestWrapWithLimits_wrapsCorrectly(t *testing.T) {
+	withFakeSystemdRun(t)
 	limits := config.ResourceLimits{Memory: "4G", CPU: "200%", Pids: 512}
 	bwrapArgs := []string{"bwrap", "--ro-bind", "/", "/", "--", "/bin/sh"}
 	bwrapCmd := exec.Command(bwrapArgs[0], bwrapArgs[1:]...)
 
 	got, err := wrapWithLimits(io.Discard, bwrapCmd, limits, false)
+
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if got == bwrapCmd {
 		t.Fatal("expected a new wrapped cmd")
 	}
-	args := got.Args
-	if !strings.HasSuffix(args[0], "systemd-run") {
-		t.Errorf("args[0] = %q, want systemd-run", args[0])
+	if !strings.HasSuffix(got.Path, "systemd-run") {
+		t.Errorf("Path = %q, want the systemd-run binary", got.Path)
 	}
-	joined := strings.Join(args, " ")
-	for _, want := range []string{
+	// The exact argument vector: systemd-run options, then "--", then the
+	// original bwrap command line unchanged and in order.
+	want := append([]string{
 		"--user",
 		"--scope",
+		"--description=inner sandbox",
 		"--property=MemoryMax=4G",
 		"--property=CPUQuota=200%",
 		"--property=TasksMax=512",
-		"-- bwrap",
-	} {
-		if !strings.Contains(joined, want) {
-			t.Errorf("args missing %q in: %s", want, joined)
-		}
+		"--",
+	}, bwrapArgs...)
+	if !slices.Equal(got.Args[1:], want) {
+		t.Errorf("args =\n  %q\nwant\n  %q", got.Args[1:], want)
 	}
 }
 
 func TestWrapWithLimits_cpuNormalization(t *testing.T) {
 	// "2.0" cores should become "200%" in the systemd-run arg.
-	orig := systemdUserSessionAvailableFn
-	systemdUserSessionAvailableFn = func() bool { return true }
-	t.Cleanup(func() { systemdUserSessionAvailableFn = orig })
-
-	fakeDir := t.TempDir()
-	fakeBin := filepath.Join(fakeDir, "systemd-run")
-	if err := os.WriteFile(fakeBin, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", fakeDir+":"+os.Getenv("PATH"))
-
-	limits := config.ResourceLimits{CPU: "2.0"}
+	withFakeSystemdRun(t)
 	bwrapCmd := exec.Command("bwrap", "--", "/bin/sh")
-	got, err := wrapWithLimits(io.Discard, bwrapCmd, limits, false)
+
+	got, err := wrapWithLimits(io.Discard, bwrapCmd, config.ResourceLimits{CPU: "2.0"}, false)
+
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	joined := strings.Join(got.Args, " ")
-	if !strings.Contains(joined, "CPUQuota=200%") {
-		t.Errorf("expected CPUQuota=200%%, got args: %s", joined)
+	if !slices.Contains(got.Args, "--property=CPUQuota=200%") {
+		t.Errorf("expected --property=CPUQuota=200%% as a whole argument, got %q", got.Args)
+	}
+	if slices.ContainsFunc(got.Args, func(a string) bool { return strings.HasPrefix(a, "--property=MemoryMax") }) {
+		t.Errorf("no memory limit was requested, got %q", got.Args)
 	}
 }
 

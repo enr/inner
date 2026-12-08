@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -184,15 +185,17 @@ func TestGateRemoteProfile_interactiveAnswer(t *testing.T) {
 		answer string
 		want   bool
 	}{{"y\n", true}, {"Y\n", true}, {"n\n", false}, {"\n", false}, {"", false}} {
-		rc, src := gateFixture()
-		var buf bytes.Buffer
-		proceed, err := gateRemoteProfile(&buf, strings.NewReader(tt.answer), rc, src, runCLIFlags{}, true)
-		if err != nil {
-			t.Fatalf("answer %q: unexpected error %v", tt.answer, err)
-		}
-		if proceed != tt.want {
-			t.Errorf("answer %q: proceed = %v, want %v", tt.answer, proceed, tt.want)
-		}
+		t.Run(fmt.Sprintf("%q", tt.answer), func(t *testing.T) {
+			rc, src := gateFixture()
+			var buf bytes.Buffer
+			proceed, err := gateRemoteProfile(&buf, strings.NewReader(tt.answer), rc, src, runCLIFlags{}, true)
+			if err != nil {
+				t.Fatalf("answer %q: unexpected error %v", tt.answer, err)
+			}
+			if proceed != tt.want {
+				t.Errorf("answer %q: proceed = %v, want %v", tt.answer, proceed, tt.want)
+			}
+		})
 	}
 }
 
@@ -473,9 +476,11 @@ func TestRelocatedSensitivePath(t *testing.T) {
 		{"tmpfs", config.Mount{Src: home, Dest: "/tmp/x", Mode: "tmpfs"}, false},
 	}
 	for _, tc := range cases {
-		if got := relocatedSensitivePath(tc.m) != ""; got != tc.hide {
-			t.Errorf("%s: relocatedSensitivePath = %v, want %v", tc.name, got, tc.hide)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			if got := relocatedSensitivePath(tc.m) != ""; got != tc.hide {
+				t.Errorf("%s: relocatedSensitivePath = %v, want %v", tc.name, got, tc.hide)
+			}
+		})
 	}
 }
 

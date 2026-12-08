@@ -384,7 +384,7 @@ func TestProfileNew_creates(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Errorf("expected profile file to exist at %s: %v", path, err)
 	}
-	data, _ := os.ReadFile(path)
+	data := mustReadFile(t, path)
 	if !strings.Contains(string(data), `name = "fresh"`) {
 		t.Errorf("expected template content with name, got: %s", data)
 	}
@@ -892,7 +892,7 @@ func TestProfileInstallFromURL_forceOverwrite(t *testing.T) {
 	if err := app.profileInstallFromURL(&bytes.Buffer{}, srv.URL+"/remote-test.toml", "", true, ""); err != nil {
 		t.Fatalf("unexpected error with --force: %v", err)
 	}
-	data, _ := os.ReadFile(filepath.Join(dir, "profiles", "remote-test.toml"))
+	data := mustReadFile(t, filepath.Join(dir, "profiles", "remote-test.toml"))
 	if string(data) != minimalProfileTOML {
 		t.Errorf("expected overwritten content, got: %q", data)
 	}
@@ -949,15 +949,17 @@ func TestProfileInstallFromURL_nameFromURLSegment(t *testing.T) {
 		{"/foo", "foo"},
 	}
 	for _, tt := range tests {
-		app, dir := newTestApp(t)
-		if err := app.profileInstallFromURL(&bytes.Buffer{}, srv.URL+tt.urlPath, "", false, ""); err != nil {
-			t.Errorf("URL %s: unexpected error: %v", tt.urlPath, err)
-			continue
-		}
-		dest := filepath.Join(dir, "profiles", tt.wantName+".toml")
-		if _, err := os.Stat(dest); err != nil {
-			t.Errorf("URL %s: expected file at %s: %v", tt.urlPath, dest, err)
-		}
+		t.Run(tt.urlPath, func(t *testing.T) {
+			app, dir := newTestApp(t)
+			if err := app.profileInstallFromURL(&bytes.Buffer{}, srv.URL+tt.urlPath, "", false, ""); err != nil {
+				t.Errorf("URL %s: unexpected error: %v", tt.urlPath, err)
+				return
+			}
+			dest := filepath.Join(dir, "profiles", tt.wantName+".toml")
+			if _, err := os.Stat(dest); err != nil {
+				t.Errorf("URL %s: expected file at %s: %v", tt.urlPath, dest, err)
+			}
+		})
 	}
 }
 

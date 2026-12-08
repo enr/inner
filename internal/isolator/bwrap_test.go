@@ -978,9 +978,11 @@ func TestBuild_cloudCredentials_hiddenByDefault(t *testing.T) {
 		{"password-store", home + "/.password-store"},
 	}
 	for _, d := range dirs {
-		if !hasSeq(args, "--tmpfs", d.path) {
-			t.Errorf("expected --tmpfs %s (%s) to be hidden, got %v", d.path, d.name, args)
-		}
+		t.Run(d.name, func(t *testing.T) {
+			if !hasSeq(args, "--tmpfs", d.path) {
+				t.Errorf("expected --tmpfs %s (%s) to be hidden, got %v", d.path, d.name, args)
+			}
+		})
 	}
 
 	files := []struct {
@@ -993,9 +995,11 @@ func TestBuild_cloudCredentials_hiddenByDefault(t *testing.T) {
 		{"cargo-credentials", home + "/.cargo/credentials"},
 	}
 	for _, f := range files {
-		if !hasSeq(args, "--bind", "/dev/null", f.path) {
-			t.Errorf("expected --bind /dev/null %s (%s) to be hidden, got %v", f.path, f.name, args)
-		}
+		t.Run(f.name, func(t *testing.T) {
+			if !hasSeq(args, "--bind", "/dev/null", f.path) {
+				t.Errorf("expected --bind /dev/null %s (%s) to be hidden, got %v", f.path, f.name, args)
+			}
+		})
 	}
 }
 
@@ -1019,19 +1023,21 @@ func TestBuild_cloudCredentials_allowedNotHidden(t *testing.T) {
 		{"password-store", home + "/.password-store", true},
 	}
 	for _, c := range cases {
-		args := cmdArgs(t, iso, config.RunConfig{
-			Allow:      []string{c.allowKey},
-			Entrypoint: config.Entrypoint{Cmd: "sh"},
+		t.Run(c.allowKey, func(t *testing.T) {
+			args := cmdArgs(t, iso, config.RunConfig{
+				Allow:      []string{c.allowKey},
+				Entrypoint: config.Entrypoint{Cmd: "sh"},
+			})
+			if c.dir {
+				if hasSeq(args, "--tmpfs", c.path) {
+					t.Errorf("key %s: unexpected --tmpfs %s when in Allow", c.allowKey, c.path)
+				}
+			} else {
+				if hasSeq(args, "--bind", "/dev/null", c.path) {
+					t.Errorf("key %s: unexpected --bind /dev/null %s when in Allow", c.allowKey, c.path)
+				}
+			}
 		})
-		if c.dir {
-			if hasSeq(args, "--tmpfs", c.path) {
-				t.Errorf("key %s: unexpected --tmpfs %s when in Allow", c.allowKey, c.path)
-			}
-		} else {
-			if hasSeq(args, "--bind", "/dev/null", c.path) {
-				t.Errorf("key %s: unexpected --bind /dev/null %s when in Allow", c.allowKey, c.path)
-			}
-		}
 	}
 }
 

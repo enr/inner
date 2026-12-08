@@ -48,14 +48,16 @@ two
 		{"alias", "", "long", "one two"},
 	}
 	for _, c := range cases {
-		e, ok := get(c.section, c.sub, c.key)
-		if !ok {
-			t.Errorf("%s.%s.%s: missing", c.section, c.sub, c.key)
-			continue
-		}
-		if e.value != c.want {
-			t.Errorf("%s.%s.%s = %q, want %q", c.section, c.sub, c.key, e.value, c.want)
-		}
+		t.Run(c.section, func(t *testing.T) {
+			e, ok := get(c.section, c.sub, c.key)
+			if !ok {
+				t.Errorf("%s.%s.%s: missing", c.section, c.sub, c.key)
+				return
+			}
+			if e.value != c.want {
+				t.Errorf("%s.%s.%s = %q, want %q", c.section, c.sub, c.key, e.value, c.want)
+			}
+		})
 	}
 
 	fsm, ok := get("core", "", "fsmonitor")

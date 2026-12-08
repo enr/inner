@@ -22,10 +22,12 @@ func TestSplitArgs(t *testing.T) {
 		{`'single '"double"`, []string{"single double"}},
 	}
 	for _, c := range cases {
-		got := splitArgs(c.in)
-		if !reflect.DeepEqual(got, c.want) {
-			t.Errorf("splitArgs(%q) = %#v, want %#v", c.in, got, c.want)
-		}
+		t.Run(c.in, func(t *testing.T) {
+			got := splitArgs(c.in)
+			if !reflect.DeepEqual(got, c.want) {
+				t.Errorf("splitArgs(%q) = %#v, want %#v", c.in, got, c.want)
+			}
+		})
 	}
 }
 

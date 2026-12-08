@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -49,10 +50,12 @@ func TestMemoryStringFromTotalKB(t *testing.T) {
 		{64 * 1024 * 1024, "8G"},
 	}
 	for _, tc := range cases {
-		got := memoryStringFromTotalKB(tc.totalKB)
-		if got != tc.want {
-			t.Errorf("memoryStringFromTotalKB(%d KiB) = %q, want %q", tc.totalKB, got, tc.want)
-		}
+		t.Run(fmt.Sprint(tc.totalKB), func(t *testing.T) {
+			got := memoryStringFromTotalKB(tc.totalKB)
+			if got != tc.want {
+				t.Errorf("memoryStringFromTotalKB(%d KiB) = %q, want %q", tc.totalKB, got, tc.want)
+			}
+		})
 	}
 }
 
@@ -77,20 +80,22 @@ func TestNormalizeCPUQuota(t *testing.T) {
 		{"-1.0", "", true}, // negative not allowed
 	}
 	for _, tc := range cases {
-		got, err := NormalizeCPUQuota(tc.input)
-		if tc.wantErr {
-			if err == nil {
-				t.Errorf("NormalizeCPUQuota(%q): expected error, got %q", tc.input, got)
+		t.Run(tc.input, func(t *testing.T) {
+			got, err := NormalizeCPUQuota(tc.input)
+			if tc.wantErr {
+				if err == nil {
+					t.Errorf("NormalizeCPUQuota(%q): expected error, got %q", tc.input, got)
+				}
+				return
 			}
-			continue
-		}
-		if err != nil {
-			t.Errorf("NormalizeCPUQuota(%q): unexpected error: %v", tc.input, err)
-			continue
-		}
-		if got != tc.want {
-			t.Errorf("NormalizeCPUQuota(%q) = %q, want %q", tc.input, got, tc.want)
-		}
+			if err != nil {
+				t.Errorf("NormalizeCPUQuota(%q): unexpected error: %v", tc.input, err)
+				return
+			}
+			if got != tc.want {
+				t.Errorf("NormalizeCPUQuota(%q) = %q, want %q", tc.input, got, tc.want)
+			}
+		})
 	}
 }
 

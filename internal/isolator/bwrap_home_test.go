@@ -198,8 +198,10 @@ func TestIsUnderHome(t *testing.T) {
 		{"", "/home/tester/.ssh", false},
 	}
 	for _, c := range cases {
-		if got := isUnderHome(c.home, c.path); got != c.want {
-			t.Errorf("isUnderHome(%q, %q) = %v, want %v", c.home, c.path, got, c.want)
-		}
+		t.Run(c.home, func(t *testing.T) {
+			if got := isUnderHome(c.home, c.path); got != c.want {
+				t.Errorf("isUnderHome(%q, %q) = %v, want %v", c.home, c.path, got, c.want)
+			}
+		})
 	}
 }

@@ -66,7 +66,7 @@ func TestBuild_blockScript_mentionsNoop(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 
-	content, _ := os.ReadFile(filepath.Join(dir, "apt"))
+	content := mustReadFile(t, filepath.Join(dir, "apt"))
 	s := string(content)
 	if !strings.Contains(s, "noop.block") {
 		t.Errorf("block shim should mention [noop.block] hint, got: %q", s)
@@ -100,7 +100,7 @@ func TestBuild_rewriteCreatesScript(t *testing.T) {
 			t.Errorf("shim %q is not executable", cmd)
 		}
 
-		content, _ := os.ReadFile(path)
+		content := mustReadFile(t, path)
 		s := string(content)
 		if !strings.Contains(s, "exec "+replacement) {
 			t.Errorf("shim %q should exec %q, got: %q", cmd, replacement, s)

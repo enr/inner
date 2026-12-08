@@ -18,9 +18,11 @@ func TestPathCoveredBy(t *testing.T) {
 		{"", false},
 	}
 	for _, c := range cases {
-		if got := PathCoveredBy(prefixes, c.path); got != c.want {
-			t.Errorf("PathCoveredBy(%q) = %v, want %v", c.path, got, c.want)
-		}
+		t.Run(c.path, func(t *testing.T) {
+			if got := PathCoveredBy(prefixes, c.path); got != c.want {
+				t.Errorf("PathCoveredBy(%q) = %v, want %v", c.path, got, c.want)
+			}
+		})
 	}
 	if PathCoveredBy(nil, "/anything") {
 		t.Error("an empty prefix list covers nothing")

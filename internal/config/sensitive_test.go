@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -199,9 +200,11 @@ func TestAllowKeyEnabled(t *testing.T) {
 		{nil, "ssh-agent", false},
 	}
 	for _, tc := range cases {
-		if got := AllowKeyEnabled(tc.allow, tc.key); got != tc.want {
-			t.Errorf("AllowKeyEnabled(%v, %q) = %v, want %v", tc.allow, tc.key, got, tc.want)
-		}
+		t.Run(fmt.Sprint(tc.allow), func(t *testing.T) {
+			if got := AllowKeyEnabled(tc.allow, tc.key); got != tc.want {
+				t.Errorf("AllowKeyEnabled(%v, %q) = %v, want %v", tc.allow, tc.key, got, tc.want)
+			}
+		})
 	}
 }
 
