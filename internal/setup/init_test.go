@@ -6,9 +6,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/enr/inner/internal/testutil"
 )
 
 func TestInit_createsDirectories(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := Init(dir); err != nil {
 		t.Fatalf("Init: %v", err)
@@ -21,6 +24,7 @@ func TestInit_createsDirectories(t *testing.T) {
 }
 
 func TestInit_installsDefaultProfiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := Init(dir); err != nil {
 		t.Fatalf("Init: %v", err)
@@ -34,6 +38,7 @@ func TestInit_installsDefaultProfiles(t *testing.T) {
 }
 
 func TestInit_doesNotOverwriteExisting(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "profiles"), 0o755); err != nil {
 		t.Fatal(err)
@@ -48,13 +53,14 @@ func TestInit_doesNotOverwriteExisting(t *testing.T) {
 		t.Fatalf("Init: %v", err)
 	}
 
-	data := mustReadFile(t, dest)
+	data := testutil.ReadFile(t, dest)
 	if string(data) != custom {
 		t.Errorf("Init overwrote existing profile; got: %q", string(data))
 	}
 }
 
 func TestInit_idempotent(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := Init(dir); err != nil {
 		t.Fatalf("first Init: %v", err)
@@ -65,6 +71,7 @@ func TestInit_idempotent(t *testing.T) {
 }
 
 func TestDefaultProfilesFS_containsTomlFiles(t *testing.T) {
+	t.Parallel()
 	fsys := DefaultProfilesFS()
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
@@ -81,6 +88,7 @@ func TestDefaultProfilesFS_containsTomlFiles(t *testing.T) {
 }
 
 func TestResetProfiles_overwritesDefaults(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := Init(dir); err != nil {
 		t.Fatalf("Init: %v", err)
@@ -109,13 +117,14 @@ func TestResetProfiles_overwritesDefaults(t *testing.T) {
 	}
 
 	// File must be restored to embedded content.
-	data := mustReadFile(t, shellPath)
+	data := testutil.ReadFile(t, shellPath)
 	if string(data) == "# corrupted" {
 		t.Error("ResetProfiles did not overwrite the corrupted profile")
 	}
 }
 
 func TestResetProfiles_leavesUserFiles(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := Init(dir); err != nil {
 		t.Fatalf("Init: %v", err)
@@ -142,6 +151,7 @@ func TestResetProfiles_leavesUserFiles(t *testing.T) {
 }
 
 func TestDefaultProfiles_nonEmpty(t *testing.T) {
+	t.Parallel()
 	fsys := DefaultProfilesFS()
 	entries, _ := fs.ReadDir(fsys, ".")
 	for _, e := range entries {
@@ -156,6 +166,7 @@ func TestDefaultProfiles_nonEmpty(t *testing.T) {
 }
 
 func TestInitLocal_freshWorkDir_createsProfilesDirAndProjectConfig(t *testing.T) {
+	t.Parallel()
 	workDir := t.TempDir()
 
 	r, err := InitLocal(workDir)
@@ -183,6 +194,7 @@ func TestInitLocal_freshWorkDir_createsProfilesDirAndProjectConfig(t *testing.T)
 }
 
 func TestInitLocal_secondRun_isIdempotentAndKeepsUserConfig(t *testing.T) {
+	t.Parallel()
 	workDir := t.TempDir()
 	if _, err := InitLocal(workDir); err != nil {
 		t.Fatalf("first InitLocal: %v", err)
@@ -207,6 +219,7 @@ func TestInitLocal_secondRun_isIdempotentAndKeepsUserConfig(t *testing.T) {
 }
 
 func TestInitLocal_configPathIsAFile_returnsError(t *testing.T) {
+	t.Parallel()
 	workDir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(workDir, ".config"), 0o755); err != nil {
 		t.Fatal(err)

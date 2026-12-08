@@ -79,6 +79,7 @@ func TestDetectDisplay_none(t *testing.T) {
 }
 
 func TestResolveEntrypoint_emptyCmd(t *testing.T) {
+	t.Parallel()
 	got := ResolveEntrypoint("")
 	if got != "" {
 		t.Errorf("got %q, want empty string", got)
@@ -86,6 +87,7 @@ func TestResolveEntrypoint_emptyCmd(t *testing.T) {
 }
 
 func TestResolveEntrypoint_existingBinary(t *testing.T) {
+	t.Parallel()
 	got := ResolveEntrypoint("sh")
 	if got == "" || got == "sh" {
 		// Should have resolved to an absolute path.
@@ -94,6 +96,7 @@ func TestResolveEntrypoint_existingBinary(t *testing.T) {
 }
 
 func TestResolveEntrypoint_unknownBinary(t *testing.T) {
+	t.Parallel()
 	cmd := "definitely-not-a-real-binary-xyzzy"
 	got := ResolveEntrypoint(cmd)
 	if got != cmd {
@@ -102,6 +105,7 @@ func TestResolveEntrypoint_unknownBinary(t *testing.T) {
 }
 
 func TestDetect_returnsInfo(t *testing.T) {
+	t.Parallel()
 	info := Detect()
 	// We can't assert specific values since the environment varies,
 	// but the call must not panic and must return a non-zero struct.

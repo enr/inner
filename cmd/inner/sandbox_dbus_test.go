@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/enr/inner/internal/config"
+	"github.com/enr/inner/internal/testutil"
 )
 
 // The test binary doubles as a fake xdg-dbus-proxy: TestMain hands control to
@@ -88,7 +89,7 @@ func TestDBusProxyArgs(t *testing.T) {
 func TestApplyClaudeSessionBus_filtered(t *testing.T) {
 	argsFile := useFakeDBusProxy(t, "ok")
 	realBus := filepath.Join(t.TempDir(), "bus")
-	mustWriteFile(t, realBus, nil, 0o600)
+	testutil.WriteFile(t, realBus, nil, 0o600)
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+realBus)
 
 	var warn bytes.Buffer
@@ -122,7 +123,7 @@ func TestApplyClaudeSessionBus_filtered(t *testing.T) {
 	if _, err := os.Stat(proxySock); err != nil {
 		t.Errorf("proxy socket missing while the proxy runs: %v", err)
 	}
-	args := mustReadFile(t, argsFile)
+	args := testutil.ReadFile(t, argsFile)
 	if !strings.Contains(string(args), "--talk=org.freedesktop.secrets") || !strings.Contains(string(args), "unix:path="+realBus) {
 		t.Errorf("proxy argv = %q", args)
 	}
@@ -141,7 +142,7 @@ func TestApplyClaudeSessionBus_filtered(t *testing.T) {
 func TestApplyClaudeSessionBus_defaultGivesNoBus(t *testing.T) {
 	argsFile := useFakeDBusProxy(t, "ok")
 	realBus := filepath.Join(t.TempDir(), "bus")
-	mustWriteFile(t, realBus, nil, 0o600)
+	testutil.WriteFile(t, realBus, nil, 0o600)
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+realBus)
 
 	for _, allow := range [][]string{nil, {"ssh-keys", "gh-config"}} {
@@ -163,12 +164,12 @@ func TestApplyClaudeSessionBus_defaultGivesNoBus(t *testing.T) {
 // must not put a bus address or a bus socket in the sandbox.
 func TestApplyClaude_defaultGivesNoBus(t *testing.T) {
 	useFakeDBusProxy(t, "ok")
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 	makeClaudeHome(t, filepath.Join(fakeHome, ".claude"), map[string]string{
 		".credentials.json": `{}`,
 	})
 	realBus := filepath.Join(t.TempDir(), "bus")
-	mustWriteFile(t, realBus, nil, 0o600)
+	testutil.WriteFile(t, realBus, nil, 0o600)
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+realBus)
 
 	rc := &config.RunConfig{}
@@ -182,12 +183,12 @@ func TestApplyClaude_defaultGivesNoBus(t *testing.T) {
 
 func TestApplyClaude_keyringsOptInGivesFilteredBus(t *testing.T) {
 	useFakeDBusProxy(t, "ok")
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 	makeClaudeHome(t, filepath.Join(fakeHome, ".claude"), map[string]string{
 		".credentials.json": `{}`,
 	})
 	realBus := filepath.Join(t.TempDir(), "bus")
-	mustWriteFile(t, realBus, nil, 0o600)
+	testutil.WriteFile(t, realBus, nil, 0o600)
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+realBus)
 
 	rc := &config.RunConfig{Allow: []string{"keyrings"}}
@@ -208,7 +209,7 @@ func TestApplyClaude_keyringsOptInGivesFilteredBus(t *testing.T) {
 // a warning that names the risk and the two ways out.
 func TestApplyClaudeSessionBus_fallbackWhenProxyMissing(t *testing.T) {
 	realBus := filepath.Join(t.TempDir(), "bus")
-	mustWriteFile(t, realBus, nil, 0o600)
+	testutil.WriteFile(t, realBus, nil, 0o600)
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+realBus)
 
 	var warn bytes.Buffer
@@ -226,7 +227,7 @@ func TestApplyClaudeSessionBus_fallbackWhenProxyMissing(t *testing.T) {
 func TestApplyClaudeSessionBus_fallbackWhenProxyFails(t *testing.T) {
 	useFakeDBusProxy(t, "fail")
 	realBus := filepath.Join(t.TempDir(), "bus")
-	mustWriteFile(t, realBus, nil, 0o600)
+	testutil.WriteFile(t, realBus, nil, 0o600)
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+realBus)
 
 	var warn bytes.Buffer
@@ -245,7 +246,7 @@ func TestApplyClaudeSessionBus_fallbackWhenProxyHangs(t *testing.T) {
 	dbusProxyReadyTimeout = 200 * time.Millisecond
 	t.Cleanup(func() { dbusProxyReadyTimeout = prev })
 	realBus := filepath.Join(t.TempDir(), "bus")
-	mustWriteFile(t, realBus, nil, 0o600)
+	testutil.WriteFile(t, realBus, nil, 0o600)
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+realBus)
 
 	var warn bytes.Buffer
@@ -263,7 +264,7 @@ func TestApplyClaudeSessionBus_fallbackWhenProxyHangs(t *testing.T) {
 func TestApplyClaudeSessionBus_allowSessionBus(t *testing.T) {
 	useFakeDBusProxy(t, "ok")
 	realBus := filepath.Join(t.TempDir(), "bus")
-	mustWriteFile(t, realBus, nil, 0o600)
+	testutil.WriteFile(t, realBus, nil, 0o600)
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+realBus)
 
 	var warn bytes.Buffer

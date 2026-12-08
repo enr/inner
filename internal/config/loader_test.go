@@ -7,21 +7,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/enr/inner/internal/testutil"
 )
 
-func writeFile(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatalf("write %s: %v", path, err)
-	}
-}
-
 func TestLoadProfile_basic(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "myprofile.toml"), `
+	testutil.WriteProfile(t, dir, "myprofile", `
 schema_version = "1"
 name = "myprofile"
 description = "Test profile"
@@ -72,6 +65,7 @@ timeout_seconds = 30
 }
 
 func TestLoadProfile_notFound(t *testing.T) {
+	t.Parallel()
 	l := NewLoader(t.TempDir())
 	_, err := l.LoadProfile("nonexistent")
 	if !errors.Is(err, ErrProfileNotFound) {
@@ -80,8 +74,9 @@ func TestLoadProfile_notFound(t *testing.T) {
 }
 
 func TestLoadProfile_backfillName(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "unnamed.toml"), `
+	testutil.WriteProfile(t, dir, "unnamed", `
 schema_version = "1"
 `)
 	l := NewLoader(dir)
@@ -95,6 +90,7 @@ schema_version = "1"
 }
 
 func TestLoadGlobal_missing(t *testing.T) {
+	t.Parallel()
 	l := NewLoader(t.TempDir())
 	cfg, err := l.LoadGlobal()
 	if err != nil {
@@ -106,8 +102,9 @@ func TestLoadGlobal_missing(t *testing.T) {
 }
 
 func TestLoadGlobal_withFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "config.toml"), `
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `
 log_dir = "/custom/logs"
 `)
 	l := NewLoader(dir)
@@ -121,8 +118,9 @@ log_dir = "/custom/logs"
 }
 
 func TestBuild_mounts(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "mtest.toml"), `
+	testutil.WriteProfile(t, dir, "mtest", `
 [mounts]
 "/tmp/src" = { dest = "/workspace", mode = "rw" }
 "/etc/hosts" = { dest = "/etc/hosts" }
@@ -163,9 +161,10 @@ func TestBuild_mounts(t *testing.T) {
 }
 
 func TestBuild_logDirFallbackToGlobal(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "config.toml"), `log_dir = "/global/logs"`)
-	writeFile(t, filepath.Join(dir, "profiles", "p.toml"), ``)
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `log_dir = "/global/logs"`)
+	testutil.WriteProfile(t, dir, "p", ``)
 
 	l := NewLoader(dir)
 	rc, err := l.Build("p")
@@ -178,8 +177,9 @@ func TestBuild_logDirFallbackToGlobal(t *testing.T) {
 }
 
 func TestBuild_defaultProfileName(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "default.toml"), `name = "default"`)
+	testutil.WriteProfile(t, dir, "default", `name = "default"`)
 
 	l := NewLoader(dir)
 	rc, err := l.Build("")
@@ -192,8 +192,9 @@ func TestBuild_defaultProfileName(t *testing.T) {
 }
 
 func TestBuild_noopBlock(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "p.toml"), `
+	testutil.WriteProfile(t, dir, "p", `
 [noop]
 block = ["apt-get", "apt", "brew"]
 `)
@@ -211,8 +212,9 @@ block = ["apt-get", "apt", "brew"]
 }
 
 func TestBuild_noopRewrite(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "p.toml"), `
+	testutil.WriteProfile(t, dir, "p", `
 [noop]
 rewrite = { "docker" = "podman", "rm" = "rm -i" }
 `)
@@ -230,8 +232,9 @@ rewrite = { "docker" = "podman", "rm" = "rm -i" }
 }
 
 func TestBuild_sandboxAllow(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "p.toml"), `
+	testutil.WriteProfile(t, dir, "p", `
 [sandbox]
 allow = ["ssh-keys", "netrc"]
 `)
@@ -251,8 +254,9 @@ allow = ["ssh-keys", "netrc"]
 // PID namespace isolation must default to ON when the profile does not
 // mention pid_namespace at all.
 func TestBuild_pidNamespaceDefaultsOn(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "p.toml"), `
+	testutil.WriteProfile(t, dir, "p", `
 [entrypoint]
 cmd = "bash"
 interactive = true
@@ -268,8 +272,9 @@ interactive = true
 
 // An explicit pid_namespace = false is the escape hatch and must be honoured.
 func TestBuild_pidNamespaceExplicitFalse(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "p.toml"), `
+	testutil.WriteProfile(t, dir, "p", `
 [sandbox]
 pid_namespace = false
 
@@ -287,8 +292,9 @@ cmd = "bash"
 
 // An explicit pid_namespace = true is equivalent to the default.
 func TestBuild_pidNamespaceExplicitTrue(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "p.toml"), `
+	testutil.WriteProfile(t, dir, "p", `
 [sandbox]
 pid_namespace = true
 
@@ -305,8 +311,9 @@ cmd = "bash"
 }
 
 func TestBuild_verifyCustomChecks(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "p.toml"), `
+	testutil.WriteProfile(t, dir, "p", `
 [verify.custom]
 checks = [
   { name = "Output dir scrivibile", cmd = "touch /workspace/.test", severity = "critical" },
@@ -331,9 +338,10 @@ checks = [
 }
 
 func TestLoadProfileFromPath_basic(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "myprofile.toml")
-	writeFile(t, path, `
+	testutil.WriteText(t, path, `
 schema_version = "1"
 name = "myprofile"
 [entrypoint]
@@ -353,9 +361,10 @@ cmd = "bash"
 }
 
 func TestLoadProfileFromPath_backfillName(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "test-profile.toml")
-	writeFile(t, path, `schema_version = "1"`)
+	testutil.WriteText(t, path, `schema_version = "1"`)
 	l := NewLoader(t.TempDir())
 	p, err := l.LoadProfileFromPath(path)
 	if err != nil {
@@ -367,6 +376,7 @@ func TestLoadProfileFromPath_backfillName(t *testing.T) {
 }
 
 func TestLoadProfileFromPath_notFound(t *testing.T) {
+	t.Parallel()
 	l := NewLoader(t.TempDir())
 	_, err := l.LoadProfileFromPath("/nonexistent/path/profile.toml")
 	if !errors.Is(err, ErrProfileNotFound) {
@@ -379,7 +389,7 @@ func TestLoadProfileAuto_tilde(t *testing.T) {
 	homeDir := t.TempDir()
 	t.Setenv("HOME", homeDir)
 	profilePath := filepath.Join(homeDir, "tprofile.toml")
-	writeFile(t, profilePath, `name = "tilde-loaded"`)
+	testutil.WriteText(t, profilePath, `name = "tilde-loaded"`)
 
 	l := NewLoader(t.TempDir())
 	p, err := l.LoadProfileAuto("~/tprofile.toml")
@@ -395,7 +405,7 @@ func TestResolveProfilePath_tilde(t *testing.T) {
 	homeDir := t.TempDir()
 	t.Setenv("HOME", homeDir)
 	profilePath := filepath.Join(homeDir, "tprofile.toml")
-	writeFile(t, profilePath, `name = "tilde-loaded"`)
+	testutil.WriteText(t, profilePath, `name = "tilde-loaded"`)
 
 	l := NewLoader(t.TempDir())
 	resolved := l.ResolveProfilePath("~/tprofile.toml")
@@ -405,14 +415,15 @@ func TestResolveProfilePath_tilde(t *testing.T) {
 }
 
 func TestLoadProfileAuto_prefersFileOverName(t *testing.T) {
+	t.Parallel()
 	// Create both a file in cwd-equivalent temp dir and a named profile.
 	dir := t.TempDir()
 	// Named profile in profiles dir.
-	writeFile(t, filepath.Join(dir, "profiles", "myprofile.toml"), `name = "from-profiles-dir"`)
+	testutil.WriteProfile(t, dir, "myprofile", `name = "from-profiles-dir"`)
 	// File with the same name in another dir (simulates a local file).
 	fileDir := t.TempDir()
 	localPath := filepath.Join(fileDir, "myprofile.toml")
-	writeFile(t, localPath, `name = "from-local-file"`)
+	testutil.WriteText(t, localPath, `name = "from-local-file"`)
 
 	l := NewLoader(dir)
 	p, err := l.LoadProfileAuto(localPath)
@@ -425,8 +436,9 @@ func TestLoadProfileAuto_prefersFileOverName(t *testing.T) {
 }
 
 func TestLoadProfileAuto_fallsBackToName(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "named.toml"), `name = "named"`)
+	testutil.WriteProfile(t, dir, "named", `name = "named"`)
 	l := NewLoader(dir)
 	p, err := l.LoadProfileAuto("named")
 	if err != nil {
@@ -438,9 +450,10 @@ func TestLoadProfileAuto_fallsBackToName(t *testing.T) {
 }
 
 func TestLoadProfileAuto_pathRelativeToWorkDir(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	workDir := t.TempDir()
-	writeFile(t, filepath.Join(workDir, ".config", "inner", "profiles", "dev.toml"), `name = "dev"`)
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner", "profiles", "dev.toml"), `name = "dev"`)
 	l := NewLoaderWithWorkDir(dir, workDir)
 	// Simulate default_profile = ".config/inner/profiles/dev.toml" in project config.
 	p, err := l.LoadProfileAuto(".config/inner/profiles/dev.toml")
@@ -453,6 +466,7 @@ func TestLoadProfileAuto_pathRelativeToWorkDir(t *testing.T) {
 }
 
 func TestLoadProfileAuto_pathLikeMissingGivesClearError(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	l := NewLoader(dir)
 	_, err := l.LoadProfileAuto(".inner/profiles/dev.toml")
@@ -465,9 +479,10 @@ func TestLoadProfileAuto_pathLikeMissingGivesClearError(t *testing.T) {
 }
 
 func TestBuild_fromPath(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	profilePath := filepath.Join(dir, "custom.toml")
-	writeFile(t, profilePath, `
+	testutil.WriteText(t, profilePath, `
 [entrypoint]
 cmd = "zsh"
 `)
@@ -485,8 +500,9 @@ cmd = "zsh"
 // --- extends tests ---
 
 func TestLoadProfile_extends_scalarOverride(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 schema_version = "1"
 name        = "base"
 description = "base description"
@@ -501,7 +517,7 @@ interactive = true
 [output]
 timeout_seconds = 60
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 extends     = "base"
 description = "child description"
 
@@ -529,10 +545,11 @@ timeout_seconds = 120
 }
 
 func TestLoadProfile_extends_boolOverride(t *testing.T) {
+	t.Parallel()
 	// Verify that a child can explicitly set a bool to true or false,
 	// including overriding a base value of true back to false.
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 experimental = true
 
 [sandbox]
@@ -541,7 +558,7 @@ network = true
 [entrypoint]
 interactive = true
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 extends      = "base"
 experimental = false
 
@@ -568,8 +585,9 @@ interactive = false
 }
 
 func TestLoadProfile_extends_mergeSlices(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 [sandbox]
 allow = ["ssh-keys", "git-credentials"]
 
@@ -579,7 +597,7 @@ inherit = ["HOME", "TERM"]
 [noop]
 block = ["apt-get", "apt"]
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 extends = "base"
 
 [sandbox]
@@ -614,10 +632,11 @@ block = ["brew", "apt"]  # apt is duplicate
 }
 
 func TestLoadProfile_extends_mergeMaps(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	srcA := t.TempDir()
 	srcB := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), fmt.Sprintf(`
+	testutil.WriteProfile(t, dir, "base", fmt.Sprintf(`
 [mounts]
 %q = { dest = "/workspace", mode = "rw" }
 
@@ -627,7 +646,7 @@ set = { "FOO" = "from-base", "BAR" = "base-bar" }
 [noop]
 rewrite = { "docker" = "podman" }
 `, srcA))
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), fmt.Sprintf(`
+	testutil.WriteProfile(t, dir, "child", fmt.Sprintf(`
 extends = "base"
 
 [mounts]
@@ -671,12 +690,13 @@ rewrite = { "docker-compose" = "podman-compose" }
 }
 
 func TestLoadProfile_extends_pathPrepend_overlayFirst(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 [env]
 path_prepend = ["/base/bin", "/shared/bin"]
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 extends = "base"
 
 [env]
@@ -700,14 +720,15 @@ path_prepend = ["/child/bin", "/shared/bin"]  # /shared/bin is duplicate
 }
 
 func TestLoadProfile_extends_pathPrepend_childOnly(t *testing.T) {
+	t.Parallel()
 	// A child that declares path_prepend without a base value should not error
 	// or need the key defined in the base profile.
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 [entrypoint]
 cmd = "bash"
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 extends = "base"
 
 [env]
@@ -724,14 +745,15 @@ path_prepend = ["/opt/jdk/jdk-21/bin"]
 }
 
 func TestLoadProfile_extends_verifyChecksAppend(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 [verify.custom]
 checks = [
   { name = "base-check", cmd = "true", severity = "high" },
 ]
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 extends = "base"
 
 [verify.custom]
@@ -756,13 +778,14 @@ checks = [
 }
 
 func TestLoadProfile_extends_gitMerge(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 [git]
 strip_sections = ["credential"]
 overrides      = { "push.default" = "nothing" }
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 extends = "base"
 
 [git]
@@ -792,22 +815,23 @@ overrides      = { "user.email" = "bot@example.com" }
 }
 
 func TestLoadProfile_extends_chain(t *testing.T) {
+	t.Parallel()
 	// A extends B extends C — three-level chain.
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "c.toml"), `
+	testutil.WriteProfile(t, dir, "c", `
 [entrypoint]
 cmd = "bash"
 
 [output]
 timeout_seconds = 10
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "b.toml"), `
+	testutil.WriteProfile(t, dir, "b", `
 extends = "c"
 
 [sandbox]
 network = true
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "a.toml"), `
+	testutil.WriteProfile(t, dir, "a", `
 extends = "b"
 description = "top"
 `)
@@ -831,9 +855,10 @@ description = "top"
 }
 
 func TestLoadProfile_extends_cycle(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "a.toml"), `extends = "b"`)
-	writeFile(t, filepath.Join(dir, "profiles", "b.toml"), `extends = "a"`)
+	testutil.WriteProfile(t, dir, "a", `extends = "b"`)
+	testutil.WriteProfile(t, dir, "b", `extends = "a"`)
 
 	l := NewLoader(dir)
 	_, err := l.LoadProfile("a")
@@ -846,6 +871,7 @@ func TestLoadProfile_extends_cycle(t *testing.T) {
 }
 
 func TestLoadProfile_extends_cycleViaSymlink_detected(t *testing.T) {
+	t.Parallel()
 	// Profile a.toml references itself via a symlink alias of the profiles directory.
 	// Without EvalSymlinks canonicalization, the cycle detector sees two different
 	// path strings (/dir/profiles/a.toml vs /link/profiles/a.toml) and takes one
@@ -863,7 +889,7 @@ func TestLoadProfile_extends_cycleViaSymlink_detected(t *testing.T) {
 		t.Skipf("symlink creation failed (likely unsupported in this environment): %v", err)
 	}
 
-	writeFile(t, filepath.Join(profilesDir, "a.toml"),
+	testutil.WriteText(t, filepath.Join(profilesDir, "a.toml"),
 		fmt.Sprintf(`extends = %q`, filepath.Join(linkDir, "profiles", "a.toml")))
 
 	l := NewLoader(dir)
@@ -877,8 +903,9 @@ func TestLoadProfile_extends_cycleViaSymlink_detected(t *testing.T) {
 }
 
 func TestLoadProfile_extends_baseNotFound(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `extends = "nonexistent"`)
+	testutil.WriteProfile(t, dir, "child", `extends = "nonexistent"`)
 
 	l := NewLoader(dir)
 	_, err := l.LoadProfile("child")
@@ -891,14 +918,15 @@ func TestLoadProfile_extends_baseNotFound(t *testing.T) {
 }
 
 func TestLoadProfile_extends_byPath(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	baseDir := t.TempDir()
 	basePath := filepath.Join(baseDir, "base.toml")
-	writeFile(t, basePath, `
+	testutil.WriteText(t, basePath, `
 [entrypoint]
 cmd = "zsh"
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), fmt.Sprintf(`
+	testutil.WriteProfile(t, dir, "child", fmt.Sprintf(`
 extends = %q
 description = "uses path extends"
 `, basePath))
@@ -917,14 +945,15 @@ description = "uses path extends"
 }
 
 func TestLoadProfile_extends_noInheritedExtends(t *testing.T) {
+	t.Parallel()
 	// The merged result must not carry the extends field from the child,
 	// so a subsequent load does not re-trigger resolution.
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 [entrypoint]
 cmd = "bash"
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 extends = "base"
 description = "child"
 `)
@@ -943,22 +972,23 @@ description = "child"
 }
 
 func TestLoadProfile_extends_childNameFromFile(t *testing.T) {
+	t.Parallel()
 	// A child without a name field is named after its file, not after the base
 	// (whose name the merge would otherwise keep, since a back-filled name is
 	// not "defined" in the TOML).
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 name = "base-declared"
 [entrypoint]
 cmd = "bash"
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "middle.toml"), `
+	testutil.WriteProfile(t, dir, "middle", `
 extends = "base"
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 extends = "middle"
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "named.toml"), `
+	testutil.WriteProfile(t, dir, "named", `
 extends = "base"
 name    = "explicit"
 `)
@@ -988,9 +1018,10 @@ name    = "explicit"
 }
 
 func TestBuild_extends_runConfig(t *testing.T) {
+	t.Parallel()
 	// End-to-end: Build() on an extending profile should produce the correct RunConfig.
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 [sandbox]
 network = false
 allow   = ["ssh-keys"]
@@ -1002,7 +1033,7 @@ interactive = true
 [output]
 timeout_seconds = 30
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 extends = "base"
 
 [sandbox]
@@ -1038,7 +1069,7 @@ func TestBuild_pathPrependExpanded(t *testing.T) {
 	t.Setenv("INNER_TEST_JDK_ROOT", "/opt/jdk/jdk-21")
 
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "java.toml"), `
+	testutil.WriteProfile(t, dir, "java", `
 [entrypoint]
 cmd = "bash"
 
@@ -1065,8 +1096,9 @@ path_prepend = ["~/custom/bin", "${INNER_TEST_JDK_ROOT}/bin"]
 // pid_namespace is a *bool so extends inheritance is "tri-state": a child
 // that does not mention it keeps the base value; a child that sets it wins.
 func TestBuild_extends_pidNamespaceInheritedAndOverridden(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 [sandbox]
 pid_namespace = false
 
@@ -1074,11 +1106,11 @@ pid_namespace = false
 cmd = "bash"
 `)
 	// Child A: does not mention pid_namespace → inherits base's false.
-	writeFile(t, filepath.Join(dir, "profiles", "child-inherit.toml"), `
+	testutil.WriteProfile(t, dir, "child-inherit", `
 extends = "base"
 `)
 	// Child B: explicitly re-enables it → true wins over inherited false.
-	writeFile(t, filepath.Join(dir, "profiles", "child-override.toml"), `
+	testutil.WriteProfile(t, dir, "child-override", `
 extends = "base"
 
 [sandbox]
@@ -1106,6 +1138,7 @@ pid_namespace = true
 // --- local config tests ---
 
 func TestLoadLocal_missing(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	workDir := t.TempDir()
 	l := NewLoaderWithWorkDir(dir, workDir)
@@ -1119,9 +1152,10 @@ func TestLoadLocal_missing(t *testing.T) {
 }
 
 func TestLoadLocal_withFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	workDir := t.TempDir()
-	writeFile(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "local-profile"`)
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "local-profile"`)
 	l := NewLoaderWithWorkDir(dir, workDir)
 	cfg, err := l.LoadLocal()
 	if err != nil {
@@ -1136,9 +1170,10 @@ func TestLoadLocal_withFile(t *testing.T) {
 }
 
 func TestLoadLocal_withXDGMirroredFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	workDir := t.TempDir()
-	writeFile(t, filepath.Join(workDir, ".config", "inner", "config.toml"), `default_profile = "local-profile"`)
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner", "config.toml"), `default_profile = "local-profile"`)
 	l := NewLoaderWithWorkDir(dir, workDir)
 	cfg, err := l.LoadLocal()
 	if err != nil {
@@ -1153,6 +1188,7 @@ func TestLoadLocal_withXDGMirroredFile(t *testing.T) {
 }
 
 func TestLoadLocal_noWorkDir(t *testing.T) {
+	t.Parallel()
 	l := NewLoader(t.TempDir())
 	cfg, err := l.LoadLocal()
 	if err != nil {
@@ -1164,13 +1200,14 @@ func TestLoadLocal_noWorkDir(t *testing.T) {
 }
 
 func TestLoadEffectiveGlobal_localOverridesGlobal(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	workDir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "config.toml"), `
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `
 default_profile = "global-profile"
 log_dir = "/global/logs"
 `)
-	writeFile(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "local-profile"`)
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "local-profile"`)
 
 	l := NewLoaderWithWorkDir(dir, workDir)
 	cfg, err := l.loadEffectiveGlobal()
@@ -1187,10 +1224,11 @@ log_dir = "/global/logs"
 }
 
 func TestDefaultProfileName_localOverridesGlobal(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	workDir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "config.toml"), `default_profile = "global-profile"`)
-	writeFile(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "local-profile"`)
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `default_profile = "global-profile"`)
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "local-profile"`)
 
 	l := NewLoaderWithWorkDir(dir, workDir)
 	if got := l.DefaultProfileName(); got != "local-profile" {
@@ -1199,16 +1237,17 @@ func TestDefaultProfileName_localOverridesGlobal(t *testing.T) {
 }
 
 func TestBuild_localDefaultProfile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	workDir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "config.toml"), `default_profile = "global-profile"`)
-	writeFile(t, filepath.Join(dir, "profiles", "global-profile.toml"), `[entrypoint]
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `default_profile = "global-profile"`)
+	testutil.WriteProfile(t, dir, "global-profile", `[entrypoint]
 cmd = "bash"
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "local-profile.toml"), `[entrypoint]
+	testutil.WriteProfile(t, dir, "local-profile", `[entrypoint]
 cmd = "zsh"
 `)
-	writeFile(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "local-profile"`)
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "local-profile"`)
 
 	l := NewLoaderWithWorkDir(dir, workDir)
 	rc, err := l.Build("")
@@ -1221,6 +1260,7 @@ cmd = "zsh"
 }
 
 func TestDefaultProfileName_noConfig(t *testing.T) {
+	t.Parallel()
 	// No config.toml → falls back to "default".
 	l := NewLoader(t.TempDir())
 	if got := l.DefaultProfileName(); got != "default" {
@@ -1229,8 +1269,9 @@ func TestDefaultProfileName_noConfig(t *testing.T) {
 }
 
 func TestDefaultProfileName_withConfig(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "config.toml"), `default_profile = "shell"`)
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `default_profile = "shell"`)
 	l := NewLoader(dir)
 	if got := l.DefaultProfileName(); got != "shell" {
 		t.Errorf("DefaultProfileName() = %q, want %q", got, "shell")
@@ -1238,10 +1279,11 @@ func TestDefaultProfileName_withConfig(t *testing.T) {
 }
 
 func TestBuild_defaultProfileFromConfig(t *testing.T) {
+	t.Parallel()
 	// Build("") with default_profile set in config → loads the configured profile.
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "config.toml"), `default_profile = "shell"`)
-	writeFile(t, filepath.Join(dir, "profiles", "shell.toml"), `
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `default_profile = "shell"`)
+	testutil.WriteProfile(t, dir, "shell", `
 [entrypoint]
 cmd = "bash"
 `)
@@ -1256,13 +1298,14 @@ cmd = "bash"
 }
 
 func TestBuild_explicitProfileWinsOverDefault(t *testing.T) {
+	t.Parallel()
 	// An explicit profileName always wins over default_profile in config.
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "config.toml"), `default_profile = "shell"`)
-	writeFile(t, filepath.Join(dir, "profiles", "shell.toml"), `[entrypoint]
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `default_profile = "shell"`)
+	testutil.WriteProfile(t, dir, "shell", `[entrypoint]
 cmd = "bash"
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "other.toml"), `[entrypoint]
+	testutil.WriteProfile(t, dir, "other", `[entrypoint]
 cmd = "zsh"
 `)
 	l := NewLoader(dir)
@@ -1276,8 +1319,9 @@ cmd = "zsh"
 }
 
 func TestBuild_emptyNoop(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "p.toml"), `name = "p"`)
+	testutil.WriteProfile(t, dir, "p", `name = "p"`)
 	l := NewLoader(dir)
 	rc, err := l.Build("p")
 	if err != nil {
@@ -1297,10 +1341,11 @@ func TestBuild_emptyNoop(t *testing.T) {
 // ── Local profile takes precedence over global ────────────────────────────────
 
 func TestLoadProfile_localOverridesGlobal(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	workDir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "foo.toml"), "name = \"foo\"\ndescription = \"global\"")
-	writeFile(t, filepath.Join(workDir, ".config", "inner", "profiles", "foo.toml"), "name = \"foo\"\ndescription = \"local\"")
+	testutil.WriteProfile(t, dir, "foo", "name = \"foo\"\ndescription = \"global\"")
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner", "profiles", "foo.toml"), "name = \"foo\"\ndescription = \"local\"")
 
 	l := NewLoaderWithWorkDir(dir, workDir)
 	p, err := l.LoadProfile("foo")
@@ -1313,9 +1358,10 @@ func TestLoadProfile_localOverridesGlobal(t *testing.T) {
 }
 
 func TestLoadProfile_localFallsBackToGlobal(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	workDir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "bar.toml"), "name = \"bar\"\ndescription = \"global\"")
+	testutil.WriteProfile(t, dir, "bar", "name = \"bar\"\ndescription = \"global\"")
 	// no local profile named "bar"
 
 	l := NewLoaderWithWorkDir(dir, workDir)
@@ -1329,11 +1375,12 @@ func TestLoadProfile_localFallsBackToGlobal(t *testing.T) {
 }
 
 func TestResolveProfilePath_localOverridesGlobal(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	workDir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "foo.toml"), `name = "foo"`)
+	testutil.WriteProfile(t, dir, "foo", `name = "foo"`)
 	localPath := filepath.Join(workDir, ".config", "inner", "profiles", "foo.toml")
-	writeFile(t, localPath, `name = "foo"`)
+	testutil.WriteText(t, localPath, `name = "foo"`)
 
 	l := NewLoaderWithWorkDir(dir, workDir)
 	got := l.ResolveProfilePath("foo")
@@ -1344,9 +1391,10 @@ func TestResolveProfilePath_localOverridesGlobal(t *testing.T) {
 }
 
 func TestBuild_workdirTokenInMountSrc(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	workDir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "wdtest.toml"), `
+	testutil.WriteProfile(t, dir, "wdtest", `
 [mounts]
 "${workdir}" = { dest = "/workspace", mode = "rw" }
 `)
@@ -1367,9 +1415,10 @@ func TestBuild_workdirTokenInMountSrc(t *testing.T) {
 }
 
 func TestBuild_workdirTokenWithSubpath(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	workDir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "wdtest.toml"), `
+	testutil.WriteProfile(t, dir, "wdtest", `
 [mounts]
 "${workdir}/src" = { dest = "/workspace", mode = "ro" }
 `)
@@ -1388,8 +1437,9 @@ func TestBuild_workdirTokenWithSubpath(t *testing.T) {
 }
 
 func TestBuild_workdirTokenEmptyWorkDir(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "wdtest.toml"), `
+	testutil.WriteProfile(t, dir, "wdtest", `
 [mounts]
 "${workdir}" = { dest = "/workspace", mode = "rw" }
 `)
@@ -1410,8 +1460,9 @@ func TestBuild_workdirTokenEmptyWorkDir(t *testing.T) {
 // ── capabilities ──────────────────────────────────────────────────────────────
 
 func TestLoadProfile_capabilitiesParsed(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "cap.toml"), `
+	testutil.WriteProfile(t, dir, "cap", `
 schema_version = "1"
 name           = "cap"
 capabilities   = ["claude", "gemini"]
@@ -1430,8 +1481,9 @@ capabilities   = ["claude", "gemini"]
 }
 
 func TestBuild_capabilitiesPropagatesToRunConfig(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "cap.toml"), `
+	testutil.WriteProfile(t, dir, "cap", `
 schema_version = "1"
 name           = "cap"
 capabilities   = ["cursor"]
@@ -1449,13 +1501,14 @@ cmd = "cursor-agent"
 }
 
 func TestLoadProfile_capabilitiesInheritedViaExtends(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 schema_version = "1"
 name           = "base"
 capabilities   = ["claude"]
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 schema_version = "1"
 name           = "child"
 extends        = "base"
@@ -1471,13 +1524,14 @@ extends        = "base"
 }
 
 func TestLoadProfile_capabilitiesMergedInExtends(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 schema_version = "1"
 name           = "base"
 capabilities   = ["claude"]
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 schema_version = "1"
 name           = "child"
 extends        = "base"
@@ -1498,13 +1552,14 @@ capabilities   = ["gemini"]
 }
 
 func TestLoadProfile_capabilitiesNoDuplicatesOnExtends(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 schema_version = "1"
 name           = "base"
 capabilities   = ["claude"]
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 schema_version = "1"
 name           = "child"
 extends        = "base"
@@ -1523,6 +1578,7 @@ capabilities   = ["claude"]
 // --- path-traversal validation tests ---
 
 func TestValidateProfileName(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		wantErr bool
@@ -1551,6 +1607,7 @@ func TestValidateProfileName(t *testing.T) {
 // were skipped. The file exists, so a "not found" error cannot mask a missing
 // validation: only ErrInvalidProfileName is accepted.
 func TestLoadProfile_traversalName_rejectedEvenWhenTargetExists(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		target string // path, relative to the loader dir, that a naive join would read
@@ -1563,7 +1620,7 @@ func TestLoadProfile_traversalName_rejectedEvenWhenTargetExists(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			writeFile(t, filepath.Join(dir, tc.target), `name = "reached"`)
+			testutil.WriteText(t, filepath.Join(dir, tc.target), `name = "reached"`)
 
 			p, err := NewLoader(dir).LoadProfile(tc.name)
 
@@ -1578,6 +1635,7 @@ func TestLoadProfile_traversalName_rejectedEvenWhenTargetExists(t *testing.T) {
 }
 
 func TestLoadProfile_missingProfile_returnsErrProfileNotFound(t *testing.T) {
+	t.Parallel()
 	_, err := NewLoader(t.TempDir()).LoadProfile("absent")
 	if !errors.Is(err, ErrProfileNotFound) {
 		t.Fatalf("err = %v, want ErrProfileNotFound", err)
@@ -1588,9 +1646,10 @@ func TestLoadProfile_missingProfile_returnsErrProfileNotFound(t *testing.T) {
 }
 
 func TestLoadProfile_extends_traversal_bareNameDotDot(t *testing.T) {
+	t.Parallel()
 	// extends with a bare name that is ".." should be rejected.
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `extends = ".."`)
+	testutil.WriteProfile(t, dir, "child", `extends = ".."`)
 	// Place a TOML file at dir/profiles/...toml — won't be reached because the
 	// name is rejected at validation time.
 	l := NewLoader(dir)
@@ -1607,9 +1666,9 @@ func TestLoadProfile_extends_pathLikeValue_resolvedAsFilePathNotAsName(t *testin
 	dir := t.TempDir()
 	work := t.TempDir()
 	t.Chdir(work)
-	writeFile(t, filepath.Join(work, "base.toml"), `description = "from-path"`)
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `description = "from-profiles-dir"`)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `extends = "./base.toml"`)
+	testutil.WriteText(t, filepath.Join(work, "base.toml"), `description = "from-path"`)
+	testutil.WriteProfile(t, dir, "base", `description = "from-profiles-dir"`)
+	testutil.WriteProfile(t, dir, "child", `extends = "./base.toml"`)
 
 	p, err := NewLoader(dir).LoadProfile("child")
 
@@ -1622,8 +1681,9 @@ func TestLoadProfile_extends_pathLikeValue_resolvedAsFilePathNotAsName(t *testin
 }
 
 func TestLoadProfile_noCapabilities_emptySlice(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "plain.toml"), `
+	testutil.WriteProfile(t, dir, "plain", `
 schema_version = "1"
 name           = "plain"
 `)
@@ -1640,8 +1700,9 @@ name           = "plain"
 // --- cursor_fix tests ---
 
 func TestLoadProfile_cursorFixParsed(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "shell.toml"), `
+	testutil.WriteProfile(t, dir, "shell", `
 schema_version = "1"
 name = "shell"
 
@@ -1661,8 +1722,9 @@ cursor_fix  = "shell"
 }
 
 func TestBuild_cursorFix_propagatedToRunConfig(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "shell.toml"), `
+	testutil.WriteProfile(t, dir, "shell", `
 schema_version = "1"
 name = "shell"
 
@@ -1681,9 +1743,10 @@ cursor_fix = "newlines"
 }
 
 func TestLoadProfile_extends_cursorFixInherited(t *testing.T) {
+	t.Parallel()
 	// cursor_fix set in parent is inherited by child when child omits it.
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 schema_version = "1"
 name = "base"
 
@@ -1691,7 +1754,7 @@ name = "base"
 cmd        = "/bin/bash"
 cursor_fix = "shell"
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 schema_version = "1"
 name    = "child"
 extends = "base"
@@ -1710,16 +1773,17 @@ set = { "FOO" = "bar" }
 }
 
 func TestLoadProfile_extends_cursorFixOverridden(t *testing.T) {
+	t.Parallel()
 	// Child can override cursor_fix set by parent.
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 schema_version = "1"
 name = "base"
 
 [entrypoint]
 cursor_fix = "shell"
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 schema_version = "1"
 name    = "child"
 extends = "base"
@@ -1740,13 +1804,14 @@ cursor_fix = "newlines"
 // --- project config traversal tests ---
 
 func TestLoadLocal_fourFileMerge(t *testing.T) {
+	t.Parallel()
 	// All four project-level files present in WorkDir; each adds/overrides one field.
 	dir := t.TempDir()
 	workDir := t.TempDir()
-	writeFile(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "from-config-dir"`)
-	writeFile(t, filepath.Join(workDir, ".config", "inner.local.toml"), `log_dir = "/local-config-dir-log"`)
-	writeFile(t, filepath.Join(workDir, "inner.toml"), `workspaces_path = "/workspaces"`)
-	writeFile(t, filepath.Join(workDir, "inner.local.toml"), `default_profile = "from-local-toml"`)
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "from-config-dir"`)
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner.local.toml"), `log_dir = "/local-config-dir-log"`)
+	testutil.WriteText(t, filepath.Join(workDir, "inner.toml"), `workspaces_path = "/workspaces"`)
+	testutil.WriteText(t, filepath.Join(workDir, "inner.local.toml"), `default_profile = "from-local-toml"`)
 
 	l := NewLoaderWithWorkDir(dir, workDir)
 	cfg, err := l.LoadLocal()
@@ -1771,10 +1836,11 @@ func TestLoadLocal_fourFileMerge(t *testing.T) {
 }
 
 func TestLoadLocal_localTomlOverridesConfigDirToml(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	workDir := t.TempDir()
-	writeFile(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "committed"`)
-	writeFile(t, filepath.Join(workDir, "inner.local.toml"), `default_profile = "secret"`)
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "committed"`)
+	testutil.WriteText(t, filepath.Join(workDir, "inner.local.toml"), `default_profile = "secret"`)
 
 	l := NewLoaderWithWorkDir(dir, workDir)
 	cfg, err := l.LoadLocal()
@@ -1787,9 +1853,10 @@ func TestLoadLocal_localTomlOverridesConfigDirToml(t *testing.T) {
 }
 
 func TestProjectConfigFiles_onlyExistingReturned(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	workDir := t.TempDir()
-	writeFile(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "p"`)
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "p"`)
 
 	l := NewLoaderWithWorkDir(dir, workDir)
 	files := l.ProjectConfigFiles()
@@ -1804,6 +1871,7 @@ func TestProjectConfigFiles_onlyExistingReturned(t *testing.T) {
 }
 
 func TestLoadEffectiveGlobal_traversalPicksUpAncestorConfig(t *testing.T) {
+	t.Parallel()
 	// Project config in a parent dir of WorkDir must be loaded.
 	dir := t.TempDir()
 	// Build a two-level path: parentDir/childDir
@@ -1812,9 +1880,9 @@ func TestLoadEffectiveGlobal_traversalPicksUpAncestorConfig(t *testing.T) {
 	if err := os.MkdirAll(childDir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	writeFile(t, filepath.Join(dir, "config.toml"), `log_dir = "/global/logs"`)
-	writeFile(t, filepath.Join(parentDir, ".config", "inner.toml"), `default_profile = "from-parent"`)
-	writeFile(t, filepath.Join(childDir, "inner.toml"), `workspaces_path = "/ws"`)
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `log_dir = "/global/logs"`)
+	testutil.WriteText(t, filepath.Join(parentDir, ".config", "inner.toml"), `default_profile = "from-parent"`)
+	testutil.WriteText(t, filepath.Join(childDir, "inner.toml"), `workspaces_path = "/ws"`)
 
 	l := NewLoaderWithWorkDir(dir, childDir)
 	cfg, err := l.loadEffectiveGlobal()
@@ -1835,6 +1903,7 @@ func TestLoadEffectiveGlobal_traversalPicksUpAncestorConfig(t *testing.T) {
 // ── Resource limit resolution tests ───────────────────────────────────────────
 
 func TestResolveResourceLimits_autoFallback(t *testing.T) {
+	t.Parallel()
 	// With no global config and no profile limits, we get auto-detected values.
 	g := &GlobalConfig{}
 	p := &Profile{}
@@ -1852,6 +1921,7 @@ func TestResolveResourceLimits_autoFallback(t *testing.T) {
 }
 
 func TestResolveResourceLimits_globalOverridesAuto(t *testing.T) {
+	t.Parallel()
 	g := &GlobalConfig{DefaultLimits: &ResourceLimits{Memory: "1G", CPU: "100%", Pids: 128}}
 	p := &Profile{}
 	got := resolveResourceLimits(g, p)
@@ -1867,6 +1937,7 @@ func TestResolveResourceLimits_globalOverridesAuto(t *testing.T) {
 }
 
 func TestResolveResourceLimits_globalPartialOverride(t *testing.T) {
+	t.Parallel()
 	// Only memory is set in global; CPU and Pids fall back to auto.
 	g := &GlobalConfig{DefaultLimits: &ResourceLimits{Memory: "3G"}}
 	p := &Profile{}
@@ -1884,6 +1955,7 @@ func TestResolveResourceLimits_globalPartialOverride(t *testing.T) {
 }
 
 func TestResolveResourceLimits_profileOverridesGlobal(t *testing.T) {
+	t.Parallel()
 	g := &GlobalConfig{DefaultLimits: &ResourceLimits{Memory: "2G", CPU: "200%", Pids: 256}}
 	p := &Profile{Sandbox: SandboxConfig{Limits: &ResourceLimits{Memory: "512M", Pids: 64}}}
 	got := resolveResourceLimits(g, p)
@@ -1899,6 +1971,7 @@ func TestResolveResourceLimits_profileOverridesGlobal(t *testing.T) {
 }
 
 func TestMergeGlobalConfig_defaultLimits(t *testing.T) {
+	t.Parallel()
 	base := &GlobalConfig{DefaultLimits: &ResourceLimits{Memory: "2G", CPU: "100%", Pids: 256}}
 	local := &GlobalConfig{DefaultLimits: &ResourceLimits{Memory: "4G"}} // only memory
 	got := mergeGlobalConfig(base, local)
@@ -1917,6 +1990,7 @@ func TestMergeGlobalConfig_defaultLimits(t *testing.T) {
 }
 
 func TestMergeGlobalConfig_defaultLimits_nil_base(t *testing.T) {
+	t.Parallel()
 	base := &GlobalConfig{}
 	local := &GlobalConfig{DefaultLimits: &ResourceLimits{Memory: "1G"}}
 	got := mergeGlobalConfig(base, local)
@@ -1929,11 +2003,12 @@ func TestMergeGlobalConfig_defaultLimits_nil_base(t *testing.T) {
 }
 
 func TestResolveResourceLimits_fromTOML(t *testing.T) {
+	t.Parallel()
 	// Full integration: write a global config with [default_limits] to disk,
 	// load it, and verify the resolved limits match.
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config.toml")
-	writeFile(t, cfgPath, `
+	testutil.WriteText(t, cfgPath, `
 [default_limits]
 memory = "2G"
 cpu    = "150%"
@@ -1943,7 +2018,7 @@ pids   = 300
 	if err := os.MkdirAll(profileDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(profileDir, "test.toml"), `
+	testutil.WriteText(t, filepath.Join(profileDir, "test.toml"), `
 name = "test"
 [entrypoint]
 cmd = "/bin/sh"
@@ -1966,14 +2041,15 @@ interactive = true
 }
 
 func TestResolveResourceLimits_profileTOMLOverridesGlobal(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "config.toml"), `
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `
 [default_limits]
 memory = "4G"
 cpu    = "200%"
 pids   = 512
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "tight.toml"), `
+	testutil.WriteProfile(t, dir, "tight", `
 name = "tight"
 [entrypoint]
 cmd = "/bin/sh"
@@ -1999,8 +2075,9 @@ pids   = 64
 }
 
 func TestBuild_mountGitScan(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "scan.toml"), `
+	testutil.WriteProfile(t, dir, "scan", `
 [mounts]
 "/cache" = { dest = "/cache", mode = "rw", git_scan = false }
 "/src"   = { dest = "/src",   mode = "rw" }
@@ -2022,8 +2099,9 @@ func TestBuild_mountGitScan(t *testing.T) {
 // a "ro" child would come out in a different order on different runs, and the
 // child would sometimes lose its read-only flag (bwrap applies binds in order).
 func TestBuild_mountsOrderedParentsFirst(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "nested.toml"), `
+	testutil.WriteProfile(t, dir, "nested", `
 [mounts]
 "/src/a/sub/deep" = { dest = "/w/a/sub/deep", mode = "rw" }
 "/src/a/sub" = { dest = "/w/a/sub", mode = "ro" }
@@ -2055,13 +2133,13 @@ func TestBuild_mountsOrderedParentsFirst(t *testing.T) {
 // with a shell/ folder has to load the shell profile.
 func TestLoadProfileAuto_nameNotShadowedByCwdEntry(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "shell.toml"), `name = "the-shell-profile"`)
+	testutil.WriteProfile(t, dir, "shell", `name = "the-shell-profile"`)
 	cwd := t.TempDir()
 	if err := os.Mkdir(filepath.Join(cwd, "shell"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(cwd, "rust"), `name = "not-a-profile"`)
-	writeFile(t, filepath.Join(dir, "profiles", "rust.toml"), `name = "the-rust-profile"`)
+	testutil.WriteText(t, filepath.Join(cwd, "rust"), `name = "not-a-profile"`)
+	testutil.WriteProfile(t, dir, "rust", `name = "the-rust-profile"`)
 	t.Chdir(cwd)
 
 	l := NewLoaderWithWorkDir(dir, cwd)
@@ -2081,7 +2159,7 @@ func TestLoadProfileAuto_nameNotShadowedByCwdEntry(t *testing.T) {
 
 func TestLoadProfileAuto_bareTomlFileInCwd(t *testing.T) {
 	cwd := t.TempDir()
-	writeFile(t, filepath.Join(cwd, "mine.toml"), `name = "from-cwd"`)
+	testutil.WriteText(t, filepath.Join(cwd, "mine.toml"), `name = "from-cwd"`)
 	t.Chdir(cwd)
 	l := NewLoader(t.TempDir())
 	p, err := l.LoadProfileAuto("mine.toml")
@@ -2097,6 +2175,7 @@ func TestLoadProfileAuto_bareTomlFileInCwd(t *testing.T) {
 // only cpu keeps the parent's memory and pids, and an explicit zero-like value
 // in the child still wins over the parent.
 func TestLoadProfile_extends_mergesLimitsFieldByField(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		child string
@@ -2110,9 +2189,9 @@ func TestLoadProfile_extends_mergesLimitsFieldByField(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			writeFile(t, filepath.Join(dir, "profiles", "base.toml"),
+			testutil.WriteProfile(t, dir, "base",
 				"[sandbox.limits]\nmemory = \"2G\"\ncpu = \"100%\"\npids = 256\n")
-			writeFile(t, filepath.Join(dir, "profiles", "child.toml"), "extends = \"base\"\n"+tc.child)
+			testutil.WriteProfile(t, dir, "child", "extends = \"base\"\n"+tc.child)
 
 			p, err := NewLoader(dir).LoadProfile("child")
 

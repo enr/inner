@@ -38,6 +38,7 @@ func (w *countingWriter) lines() []string {
 // The whole point of the type: a tool retrying a blocked endpoint must not
 // produce a line per attempt.
 func TestDenyLog_repeatsAreSuppressed(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	d := &DenyLog{W: &out}
 
@@ -61,6 +62,7 @@ func TestDenyLog_repeatsAreSuppressed(t *testing.T) {
 // Not deferred means "print it now" — a line-oriented session must not have to
 // wait until it exits to learn what was refused.
 func TestDenyLog_liveModeWritesImmediatelyAndFlushAddsNothing(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	d := &DenyLog{W: &out}
 
@@ -79,6 +81,7 @@ func TestDenyLog_liveModeWritesImmediatelyAndFlushAddsNothing(t *testing.T) {
 // Deferred mode is the TUI case: nothing may reach the terminal while the
 // child owns it.
 func TestDenyLog_deferredHoldsUntilFlush(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	d := &DenyLog{W: &out, Deferred: true}
 
@@ -114,6 +117,7 @@ func TestDenyLog_deferredHoldsUntilFlush(t *testing.T) {
 // that can run it; reprinting the whole session on the second call would be
 // worse than the noise this type exists to remove.
 func TestDenyLog_flushIsNotRepeated(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	d := &DenyLog{W: &out, Deferred: true}
 	_, _ = d.Write([]byte("inner: network-allowlist: blocked example.com:443 (not in the allow list)\n"))
@@ -127,6 +131,7 @@ func TestDenyLog_flushIsNotRepeated(t *testing.T) {
 }
 
 func TestDenyLog_flushWithNothingRefusedIsSilent(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	(&DenyLog{W: &out, Deferred: true}).Flush()
 	if out.Len() != 0 {
@@ -138,6 +143,7 @@ func TestDenyLog_flushWithNothingRefusedIsSilent(t *testing.T) {
 // per Write. A deny path that built its line with two Fprintf calls would be
 // counted as two refusals and would never deduplicate.
 func TestDenyIsOneWritePerRefusal(t *testing.T) {
+	t.Parallel()
 	w := &countingWriter{}
 	p := &Proxy{
 		Policy:   Policy{Allow: []string{"allowed.example.com"}, AllowPrivateDestinations: true},
@@ -167,6 +173,7 @@ func TestDenyIsOneWritePerRefusal(t *testing.T) {
 // End to end through the proxy: the retry storm the report shows becomes one
 // block after the run.
 func TestProxyWithDeferredDenyLog(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	d := &DenyLog{W: &out, Deferred: true}
 	p := &Proxy{
@@ -198,6 +205,7 @@ func TestProxyWithDeferredDenyLog(t *testing.T) {
 // Deferring changes only what reaches the terminal, never what the sandbox is
 // told: the client still gets its 403 immediately.
 func TestDeferredDenyLogStillRefusesTheRequest(t *testing.T) {
+	t.Parallel()
 	d := &DenyLog{W: &bytes.Buffer{}, Deferred: true}
 	p := &Proxy{
 		Policy:   Policy{Allow: []string{"allowed.example.com"}, AllowPrivateDestinations: true},

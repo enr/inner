@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/enr/inner/internal/config"
+	"github.com/enr/inner/internal/testutil"
 )
 
 func TestPrepareSandbox_shimDirIsCreatedAndRemoved(t *testing.T) {
@@ -122,9 +123,9 @@ func TestRunSandboxOptions_asksForEveryStep(t *testing.T) {
 
 // The gitconfig is sanitized into a temp file that must not outlive the run.
 func TestPrepareSandbox_gitConfigIsSanitizedAndRemoved(t *testing.T) {
-	home := makeFakeHome(t)
+	home := testutil.TempHome(t)
 	t.Setenv("XDG_CONFIG_HOME", "")
-	writeTestFile(t, filepath.Join(home, ".gitconfig"),
+	testutil.WriteText(t, filepath.Join(home, ".gitconfig"),
 		"[user]\n\tname = Tester\n[credential]\n\thelper = store\n")
 	rc := &config.RunConfig{Git: &config.GitConfig{StripSections: []string{"credential"}}}
 

@@ -98,6 +98,7 @@ func originPort(t *testing.T, srv *httptest.Server) int {
 // the query for <secret>.attacker.com leaves the machine even though the TCP
 // connection is then refused. This test fails the moment the chain is reordered.
 func TestConnect_deniedHostIsRejectedWithoutResolving(t *testing.T) {
+	t.Parallel()
 	res := &fakeResolver{hosts: map[string][]net.IP{
 		"exfil.attacker.com": {net.ParseIP("127.0.0.1")},
 	}}
@@ -121,6 +122,7 @@ func TestConnect_deniedHostIsRejectedWithoutResolving(t *testing.T) {
 // ── CONNECT ───────────────────────────────────────────────────────────────────
 
 func TestConnect_allowedTargetTunnels(t *testing.T) {
+	t.Parallel()
 	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, "hello from upstream")
 	}))
@@ -150,6 +152,7 @@ func TestConnect_allowedTargetTunnels(t *testing.T) {
 }
 
 func TestConnect_deniedTargetGets403(t *testing.T) {
+	t.Parallel()
 	res := &fakeResolver{hosts: map[string][]net.IP{"denied.example.com": {net.ParseIP("127.0.0.1")}}}
 	p, _ := newTestProxy(t, []string{"allowed.example.com"}, res)
 	addr := startProxy(t, p)
@@ -171,6 +174,7 @@ func TestConnect_deniedTargetGets403(t *testing.T) {
 // allowed to reach. The address gate runs on the resolved IP, and the dial then
 // uses that validated literal rather than re-resolving.
 func TestConnect_rebindingToADeniedAddressIsRefused(t *testing.T) {
+	t.Parallel()
 	res := &fakeResolver{hosts: map[string][]net.IP{
 		"allowed.example.com": {net.ParseIP("169.254.169.254")},
 	}}
@@ -198,6 +202,7 @@ func TestConnect_rebindingToADeniedAddressIsRefused(t *testing.T) {
 // A mixed answer is refused wholesale: picking the first allowed address out of
 // it would let a name that also resolves to 127.0.0.1 be used as a probe.
 func TestConnect_mixedResolutionIsRefusedWholesale(t *testing.T) {
+	t.Parallel()
 	res := &fakeResolver{hosts: map[string][]net.IP{
 		"mixed.example.com": {net.ParseIP("1.1.1.1"), net.ParseIP("127.0.0.1")},
 	}}
@@ -224,6 +229,7 @@ func TestConnect_mixedResolutionIsRefusedWholesale(t *testing.T) {
 // ── Plain HTTP forwarding ─────────────────────────────────────────────────────
 
 func TestHTTP_allowedTargetIsForwarded(t *testing.T) {
+	t.Parallel()
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Proxy-Authorization") != "" {
 			t.Error("Proxy-Authorization must not reach the upstream: it is addressed to the proxy")
@@ -258,6 +264,7 @@ func TestHTTP_allowedTargetIsForwarded(t *testing.T) {
 // fetch a denied host without the policy ever seeing it. The redirect must come
 // back to the sandboxed client, which then re-requests through the proxy.
 func TestHTTP_redirectIsNotFollowedByTheProxy(t *testing.T) {
+	t.Parallel()
 	var deniedHit atomic.Int32
 	denied := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		deniedHit.Add(1)
@@ -290,6 +297,7 @@ func TestHTTP_redirectIsNotFollowedByTheProxy(t *testing.T) {
 }
 
 func TestHTTP_relativeRequestIsRejected(t *testing.T) {
+	t.Parallel()
 	p, _ := newTestProxy(t, []string{"allowed.example.com"}, &fakeResolver{})
 	addr := startProxy(t, p)
 
@@ -311,6 +319,7 @@ func TestHTTP_relativeRequestIsRejected(t *testing.T) {
 // The client is an untrusted agent: an unbounded goroutine-per-connection loop
 // would let it exhaust the host process's file descriptors.
 func TestServe_concurrencyCapRefusesRatherThanBlocking(t *testing.T) {
+	t.Parallel()
 	res := &fakeResolver{hosts: map[string][]net.IP{"allowed.example.com": {net.ParseIP("127.0.0.1")}}}
 	p, _ := newTestProxy(t, []string{"allowed.example.com"}, res)
 	p.MaxConns = 1
@@ -345,6 +354,7 @@ func TestServe_concurrencyCapRefusesRatherThanBlocking(t *testing.T) {
 }
 
 func TestConnect_idleTunnelIsReclaimed(t *testing.T) {
+	t.Parallel()
 	// An upstream that accepts and then says nothing, like a hung service.
 	upstream, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -394,6 +404,7 @@ func TestConnect_idleTunnelIsReclaimed(t *testing.T) {
 // only at the end, keeps the tunnel busy the whole time: it must not be cut
 // because the server side said nothing.
 func TestConnect_oneWayTrafficKeepsTunnelAlive(t *testing.T) {
+	t.Parallel()
 	upstream, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

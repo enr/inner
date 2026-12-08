@@ -13,6 +13,7 @@ import (
 // ── ParseTarget ───────────────────────────────────────────────────────────────
 
 func TestParseTarget_normalises(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		in       string
 		wantHost string
@@ -40,6 +41,7 @@ func TestParseTarget_normalises(t *testing.T) {
 }
 
 func TestParseTarget_rejects(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   string
@@ -72,6 +74,7 @@ func TestParseTarget_rejects(t *testing.T) {
 // ── Pattern matching ──────────────────────────────────────────────────────────
 
 func TestAllowsHost_patterns(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		allow   []string
@@ -135,6 +138,7 @@ func TestAllowsHost_patterns(t *testing.T) {
 
 // network_deny is the one valve for dropping something a capability contributed.
 func TestAllowsHost_denyWins(t *testing.T) {
+	t.Parallel()
 	p := Policy{
 		Allow: []string{"sentry.io", "api.anthropic.com"},
 		Deny:  []string{"sentry.io"},
@@ -162,6 +166,7 @@ func TestAllowsHost_denyWins(t *testing.T) {
 }
 
 func TestAllowsHost_denyWildcard(t *testing.T) {
+	t.Parallel()
 	p := Policy{Allow: []string{"*.example.com"}, Deny: []string{"*.internal.example.com"}}
 	for _, tc := range []struct {
 		target  string
@@ -185,6 +190,7 @@ func TestAllowsHost_denyWildcard(t *testing.T) {
 // ── Always-deny addresses ─────────────────────────────────────────────────────
 
 func TestAllowsAddr_alwaysDenied(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		ip   string
@@ -222,6 +228,7 @@ func TestAllowsAddr_alwaysDenied(t *testing.T) {
 }
 
 func TestAllowsAddr_ordinaryPublicAddressesPass(t *testing.T) {
+	t.Parallel()
 	var p Policy
 	for _, s := range []string{"1.1.1.1", "140.82.121.4", "2606:4700:4700::1111"} {
 		if err := p.AllowsAddr(net.ParseIP(s)); err != nil {
@@ -231,6 +238,7 @@ func TestAllowsAddr_ordinaryPublicAddressesPass(t *testing.T) {
 }
 
 func TestAllowsAddr_nilIsDenied(t *testing.T) {
+	t.Parallel()
 	if err := (Policy{}).AllowsAddr(nil); err == nil {
 		t.Error("a nil address must be denied, not treated as absent")
 	}
@@ -242,6 +250,7 @@ func TestAllowsAddr_nilIsDenied(t *testing.T) {
 // proxy at a loopback listener: every address a dev box or CI runner can bind
 // is loopback or RFC1918, i.e. exactly what AllowsAddr rejects.
 func TestAllowPrivateDestinations_isWhatMakesTheE2EPossible(t *testing.T) {
+	t.Parallel()
 	loopback := net.ParseIP("127.0.0.1")
 	if err := (Policy{}).AllowsAddr(loopback); err == nil {
 		t.Fatal("precondition failed: loopback must be denied by default")
@@ -258,6 +267,7 @@ func TestAllowPrivateDestinations_isWhatMakesTheE2EPossible(t *testing.T) {
 // This walks the actual config struct rather than trusting a comment, so it
 // fails the day someone adds such a key.
 func TestNoConfigSurfaceEnablesPrivateDestinations(t *testing.T) {
+	t.Parallel()
 	forbidden := []string{"private", "allow_private", "insecure", "allow_all", "no_deny"}
 
 	var walk func(rt reflect.Type, path string)

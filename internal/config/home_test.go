@@ -4,12 +4,14 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/enr/inner/internal/testutil"
 )
 
 func TestBuild_homeMode_andAllowlist(t *testing.T) {
-	home := withTempHome(t)
+	home := testutil.TempHome(t)
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "agent.toml"), `
+	testutil.WriteProfile(t, dir, "agent", `
 schema_version = "1"
 name = "agent"
 
@@ -40,8 +42,9 @@ cmd = "sh"
 }
 
 func TestBuild_homeMode_defaultsToHostRO(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "plain.toml"), `
+	testutil.WriteProfile(t, dir, "plain", `
 schema_version = "1"
 name = "plain"
 
@@ -61,8 +64,9 @@ cmd = "sh"
 }
 
 func TestLoadProfile_extends_homeMode(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 schema_version = "1"
 name = "base"
 
@@ -74,14 +78,14 @@ home_allow = ["~/.local/bin"]
 cmd = "sh"
 `)
 	// A child adding toolchain paths: home_allow is unioned, home is inherited.
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 extends = "base"
 
 [sandbox]
 home_allow = ["~/.asdf"]
 `)
 	// A child opting back out: the scalar wins.
-	writeFile(t, filepath.Join(dir, "profiles", "optout.toml"), `
+	testutil.WriteProfile(t, dir, "optout", `
 extends = "base"
 
 [sandbox]
@@ -114,6 +118,7 @@ home = "host-ro"
 }
 
 func TestSensitiveResources_coverKnownKeys(t *testing.T) {
+	t.Parallel()
 	resources := SensitiveResources("/home/tester", "1000")
 	seen := make(map[string]bool, len(resources))
 	for _, r := range resources {
@@ -136,6 +141,7 @@ func TestSensitiveResources_coverKnownKeys(t *testing.T) {
 }
 
 func TestReexposedInHome(t *testing.T) {
+	t.Parallel()
 	rc := RunConfig{
 		HomeAllow: []string{"/home/tester/.local/bin"},
 		Mounts: []Mount{
@@ -164,8 +170,9 @@ func TestReexposedInHome(t *testing.T) {
 }
 
 func TestLoadProfile_extends_gitDir(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 schema_version = "1"
 name = "base"
 
@@ -175,10 +182,10 @@ git_dir = "ro"
 [entrypoint]
 cmd = "sh"
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 extends = "base"
 `)
-	writeFile(t, filepath.Join(dir, "profiles", "override.toml"), `
+	testutil.WriteProfile(t, dir, "override", `
 extends = "base"
 
 [sandbox]

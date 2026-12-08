@@ -7,6 +7,7 @@ import (
 )
 
 func TestParseConfig(t *testing.T) {
+	t.Parallel()
 	text := `# comment
 [core]
 	bare = false
@@ -67,6 +68,7 @@ two
 }
 
 func TestReadConfigChain_followsIncludes(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	root := filepath.Join(dir, "config")
 	write(t, root, "[include]\n\tpath = sub/a.inc\n[includeIf \"onbranch:x\"]\n\tpath = /abs/missing.inc\n")

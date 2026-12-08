@@ -1,13 +1,16 @@
 package isolator
 
-import "testing"
+import (
+	"testing"
 
-// withTempHome points $HOME at a fresh empty directory for the duration of the
-// test, so nothing depends on the home directory of the machine running it.
+	"github.com/enr/inner/internal/testutil"
+)
+
+// withTempHome points $HOME, and the isolator's home seam, at a fresh empty
+// directory for the duration of the test.
 func withTempHome(t *testing.T) string {
 	t.Helper()
-	home := t.TempDir()
-	t.Setenv("HOME", home)
+	home := testutil.TempHome(t)
 	withHome(t, home)
 	return home
 }

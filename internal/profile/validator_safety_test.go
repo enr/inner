@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/enr/inner/internal/config"
+	"github.com/enr/inner/internal/testutil"
 )
 
 // baseProfile returns a profile that produces no issues on its own, so a test
@@ -19,7 +20,7 @@ func baseProfile() *config.Profile {
 // ── allow keys neutralised by an isolated home ────────────────────────────────
 
 func TestValidate_allowKeyNeutralisedByIsolatedHome(t *testing.T) {
-	withTempHome(t)
+	testutil.TempHome(t)
 	p := baseProfile()
 	p.Sandbox.Home = config.HomeIsolated
 	p.Sandbox.Allow = []string{"ssh-keys"}
@@ -34,7 +35,7 @@ func TestValidate_allowKeyNeutralisedByIsolatedHome(t *testing.T) {
 }
 
 func TestValidate_allowKeyReexposedByHomeAllow_noWarning(t *testing.T) {
-	home := withTempHome(t)
+	home := testutil.TempHome(t)
 	p := baseProfile()
 	p.Sandbox.Home = config.HomeIsolated
 	p.Sandbox.Allow = []string{"ssh-keys"}
@@ -46,6 +47,7 @@ func TestValidate_allowKeyReexposedByHomeAllow_noWarning(t *testing.T) {
 }
 
 func TestValidate_allowKeyOutsideHome_notAffectedByHomeMode(t *testing.T) {
+	t.Parallel()
 	p := baseProfile()
 	p.Sandbox.Home = config.HomeIsolated
 	// The docker socket lives outside the home: the mode does not touch it.
@@ -57,6 +59,7 @@ func TestValidate_allowKeyOutsideHome_notAffectedByHomeMode(t *testing.T) {
 }
 
 func TestValidate_allowKeyUnderHostRO_noWarning(t *testing.T) {
+	t.Parallel()
 	p := baseProfile()
 	p.Sandbox.Allow = []string{"ssh-keys"}
 	if r := Validate(p, ""); issuesContain(r, LevelWarning, "has no effect under home") {
@@ -153,6 +156,7 @@ func TestValidate_entrypointSymlinkTargetHiddenByIsolatedHome(t *testing.T) {
 // ── dangerous mounts ──────────────────────────────────────────────────────────
 
 func TestValidate_mountRootReadWriteIsAnError(t *testing.T) {
+	t.Parallel()
 	p := baseProfile()
 	p.Mounts = map[string]config.MountEntry{"/": {Dest: "/", Mode: "rw"}}
 
@@ -166,6 +170,7 @@ func TestValidate_mountRootReadWriteIsAnError(t *testing.T) {
 }
 
 func TestValidate_mountSystemDirReadWriteWarns(t *testing.T) {
+	t.Parallel()
 	p := baseProfile()
 	p.Mounts = map[string]config.MountEntry{"/usr": {Dest: "/usr", Mode: "rw"}}
 
@@ -181,6 +186,7 @@ func TestValidate_mountSystemDirReadWriteWarns(t *testing.T) {
 }
 
 func TestValidate_mountSystemSubdirIsFine(t *testing.T) {
+	t.Parallel()
 	p := baseProfile()
 	// Mounting a specific toolchain directory read-write is ordinary.
 	p.Mounts = map[string]config.MountEntry{"/opt/toolchain": {Dest: "/opt/toolchain", Mode: "rw"}}
@@ -190,6 +196,7 @@ func TestValidate_mountSystemSubdirIsFine(t *testing.T) {
 }
 
 func TestValidate_mountTmpfsOverSystemDirIsFine(t *testing.T) {
+	t.Parallel()
 	p := baseProfile()
 	// A tmpfs exposes nothing from the host and disappears with the run; the
 	// built-in profiles use exactly this to hide /run/user/$UID.
@@ -201,7 +208,7 @@ func TestValidate_mountTmpfsOverSystemDirIsFine(t *testing.T) {
 }
 
 func TestValidate_mountCoveringHome(t *testing.T) {
-	home := withTempHome(t)
+	home := testutil.TempHome(t)
 	p := baseProfile()
 	p.Mounts = map[string]config.MountEntry{home: {Dest: home, Mode: "rw"}}
 
@@ -225,6 +232,7 @@ func TestValidate_mountCoveringHome(t *testing.T) {
 // ── risky combinations ────────────────────────────────────────────────────────
 
 func TestValidate_inheritAllWarns(t *testing.T) {
+	t.Parallel()
 	p := baseProfile()
 	p.Env.InheritAll = true
 
@@ -249,6 +257,7 @@ func TestValidate_inheritAllWarns(t *testing.T) {
 }
 
 func TestValidate_networkPlusCredentialsWarns(t *testing.T) {
+	t.Parallel()
 	p := baseProfile()
 	p.Sandbox.Network = true
 	p.Sandbox.Allow = []string{"aws-credentials", "docker-socket"}
@@ -271,6 +280,7 @@ func TestValidate_networkPlusCredentialsWarns(t *testing.T) {
 }
 
 func TestValidate_pidNamespaceOptOutWarns(t *testing.T) {
+	t.Parallel()
 	off := false
 	on := true
 

@@ -6,10 +6,12 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+
+	"github.com/enr/inner/internal/testutil"
 )
 
 func TestExpandPath(t *testing.T) {
-	home := withTempHome(t)
+	home := testutil.TempHome(t)
 
 	cases := []struct {
 		input string
@@ -41,6 +43,7 @@ func TestExpandPathEnvVar(t *testing.T) {
 }
 
 func TestExpandPathUID(t *testing.T) {
+	t.Parallel()
 	uid := strconv.Itoa(os.Getuid())
 
 	cases := []struct {

@@ -14,6 +14,7 @@ const sampleMountInfo = `25 30 0:23 / /proc rw,nosuid,nodev,noexec,relatime - pr
 `
 
 func TestMountFsType(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		mountPoint string
 		wantType   string
@@ -35,6 +36,7 @@ func TestMountFsType(t *testing.T) {
 }
 
 func TestMountFsType_lastMountWins(t *testing.T) {
+	t.Parallel()
 	// bwrap mounts the home tmpfs on top of whatever was there: the later entry
 	// is the one the process actually sees.
 	info := sampleMountInfo + "55 31 0:60 / /home/tester rw,nosuid - tmpfs tmpfs rw\n"
@@ -45,6 +47,7 @@ func TestMountFsType_lastMountWins(t *testing.T) {
 }
 
 func TestMountFsType_escapedSpace(t *testing.T) {
+	t.Parallel()
 	info := `31 30 0:23 / /home/my\040user rw,relatime - tmpfs tmpfs rw` + "\n"
 	got, found := mountFsType(info, "/home/my user")
 	if !found || got != "tmpfs" {
@@ -63,6 +66,7 @@ func writeMountInfo(t *testing.T, content string) string {
 }
 
 func TestCheckHomeIsolated_passesOnTmpfs(t *testing.T) {
+	t.Parallel()
 	c := &Checker{
 		HomeIsolated:  true,
 		HomeDir:       "/home/tester",
@@ -75,6 +79,7 @@ func TestCheckHomeIsolated_passesOnTmpfs(t *testing.T) {
 }
 
 func TestCheckHomeIsolated_failsWhenHostHomeShowsThrough(t *testing.T) {
+	t.Parallel()
 	c := &Checker{
 		HomeIsolated:  true,
 		HomeDir:       "/home/tester",
@@ -93,6 +98,7 @@ func TestCheckHomeIsolated_failsWhenHostHomeShowsThrough(t *testing.T) {
 }
 
 func TestCheckHomeIsolated_failsWhenHomeIsNotAMountPoint(t *testing.T) {
+	t.Parallel()
 	c := &Checker{
 		HomeIsolated:  true,
 		HomeDir:       "/home/tester",
@@ -104,6 +110,7 @@ func TestCheckHomeIsolated_failsWhenHomeIsNotAMountPoint(t *testing.T) {
 }
 
 func TestCheckHomeIsolated_skippedWhenNotRequested(t *testing.T) {
+	t.Parallel()
 	c := &Checker{HomeDir: "/home/tester", MountInfoPath: "/nonexistent"}
 	r := c.checkHomeIsolated()
 	if !r.Passed {
@@ -112,6 +119,7 @@ func TestCheckHomeIsolated_skippedWhenNotRequested(t *testing.T) {
 }
 
 func TestRun_includesHomeIsolatedCheck(t *testing.T) {
+	t.Parallel()
 	c := &Checker{HomeDir: t.TempDir(), UsrDir: t.TempDir(), MountInfoPath: "/nonexistent"}
 	report := c.Run()
 	for _, r := range report.Results {

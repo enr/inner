@@ -8,6 +8,7 @@ import (
 )
 
 func TestIsURL(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		input string
 		want  bool
@@ -31,6 +32,7 @@ func TestIsURL(t *testing.T) {
 }
 
 func TestFetchURL(t *testing.T) {
+	t.Parallel()
 	fetch := func(t *testing.T, srv *httptest.Server, rawURL string) ([]byte, error) {
 		t.Helper()
 		client := srv.Client()

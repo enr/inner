@@ -18,6 +18,7 @@ import (
 	"github.com/enr/inner/internal/executor"
 	"github.com/enr/inner/internal/gitguard"
 	"github.com/enr/inner/internal/isolator"
+	"github.com/enr/inner/internal/testutil"
 )
 
 // ── checkProfileDigest ────────────────────────────────────────────────────────
@@ -305,7 +306,7 @@ func TestRunSandbox_remoteProfile_checksumMatchRuns(t *testing.T) {
 
 func TestRunSandbox_localProfile_rejectsChecksumPin(t *testing.T) {
 	app, dir := newRunTestApp(t)
-	minimalProfile(t, dir, "local-pin", "schema_version = \"1\"\n[entrypoint]\ncmd = \"/bin/sh\"\n")
+	testutil.WriteProfile(t, dir, "local-pin", "schema_version = \"1\"\n[entrypoint]\ncmd = \"/bin/sh\"\n")
 	err := app.runSandbox(&bytes.Buffer{}, runCLIFlags{profile: "local-pin", sha256: strings.Repeat("0", 64), dryRun: true}, nil)
 	if err == nil || !strings.Contains(err.Error(), "local profile") {
 		t.Fatalf("err = %v, want --sha256 to be rejected for a local profile", err)
@@ -460,7 +461,7 @@ cmd = "/bin/sh"
 }
 
 func TestRelocatedSensitivePath(t *testing.T) {
-	home := makeFakeHome(t)
+	home := testutil.TempHome(t)
 	cases := []struct {
 		name string
 		m    config.Mount

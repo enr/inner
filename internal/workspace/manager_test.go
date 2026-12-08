@@ -15,6 +15,7 @@ import (
 // check returns "alive" for PID 1 (init), causing a false conflict; the new
 // flock-based check succeeds in acquiring the lock → stale → removed.
 func TestPIDReuseStale(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	dest := filepath.Join(dir, "ws", "myapp")
 
@@ -48,6 +49,7 @@ func TestPIDReuseStale(t *testing.T) {
 // TestLockFilePermissions verifies that the lock file is created with mode 0600
 // so it cannot be read by other users on a shared host (issue #10).
 func TestLockFilePermissions(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	dest := filepath.Join(dir, "ws", "myapp")
 
@@ -70,6 +72,7 @@ func TestLockFilePermissions(t *testing.T) {
 // directories created by MkdirAll, not just the leaf (issue #12). When dest is
 // "workspaces/a/b/c" and none of a/b/c exist, all three should be gone after Release.
 func TestPrepareReleaseCleansIntermediateDirs(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	// dest is three levels deep; none of these dirs exist before Prepare.
 	dest := filepath.Join(dir, "a", "b", "c")
@@ -96,6 +99,7 @@ func TestPrepareReleaseCleansIntermediateDirs(t *testing.T) {
 // mid-way (second dest uncreateable), the rollback removes intermediate dirs
 // created for the first dest (issue #12).
 func TestPrepareRollbackCleansIntermediateDirs(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("skipping: running as root bypasses permission checks")
 	}
@@ -136,6 +140,7 @@ func TestPrepareRollbackCleansIntermediateDirs(t *testing.T) {
 // separate, already-failing dest the way TestPrepareRollbackCleansIntermediateDirs
 // does.
 func TestPrepare_rollsBackDirsCreatedBeforeMidChainFailure(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	longName := strings.Repeat("a", 300) // NAME_MAX is 255 on every common Linux fs
 	dest := filepath.Join(dir, "level1", "level2", longName)
@@ -161,6 +166,7 @@ func TestPrepare_rollsBackDirsCreatedBeforeMidChainFailure(t *testing.T) {
 // flock-based approach must preserve it and is the mechanism that makes
 // PID-reuse detection correct for remote processes.
 func TestDoublePrepareConflict(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	dest := filepath.Join(dir, "ws", "myapp")
 

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/enr/inner/internal/config"
+	"github.com/enr/inner/internal/testutil"
 )
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -45,16 +46,6 @@ func openDialFn(_, _ string, _ time.Duration) (net.Conn, error) {
 	return c, nil
 }
 
-func writeFile(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatalf("writeFile %s: %v", path, err)
-	}
-}
-
 // findResult finds the first CheckResult with the given ID.
 func findResult(r Report, id string) (CheckResult, bool) {
 	for _, c := range r.Results {
@@ -68,6 +59,7 @@ func findResult(r Report, id string) (CheckResult, bool) {
 // ── no-root ───────────────────────────────────────────────────────────────────
 
 func TestCheck_noRoot_pass(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("test must not run as root")
 	}
@@ -87,6 +79,7 @@ func TestCheck_noRoot_pass(t *testing.T) {
 // old check "passed" without checking the thing it claimed to check).
 
 func TestCheck_usrReadonly_fail_when_mountIsReadWrite(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	ch.UsrDir = "/usr"
 	ch.MountInfoPath = writeMountInfo(t, "40 30 0:44 / /usr rw,nosuid - overlay overlay rw\n")
@@ -97,6 +90,7 @@ func TestCheck_usrReadonly_fail_when_mountIsReadWrite(t *testing.T) {
 }
 
 func TestCheck_usrReadonly_pass_when_mountIsReadOnly(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	ch.UsrDir = "/usr"
 	ch.MountInfoPath = writeMountInfo(t, "40 30 0:44 / /usr ro,nosuid - overlay overlay ro\n")
@@ -110,6 +104,7 @@ func TestCheck_usrReadonly_pass_when_mountIsReadOnly(t *testing.T) {
 // root read-only as a single mount at "/", with no separate entry for /usr.
 // The check must resolve that covering mount the way the kernel would.
 func TestCheck_usrReadonly_resolvesCoveringRootMount(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	ch.UsrDir = "/usr"
 	ch.MountInfoPath = writeMountInfo(t, "36 35 98:0 / / ro,nosuid - ext4 /dev/root ro\n")
@@ -120,6 +115,7 @@ func TestCheck_usrReadonly_resolvesCoveringRootMount(t *testing.T) {
 }
 
 func TestCheck_usrReadonly_failsWhenMountinfoUnreadable(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	ch.MountInfoPath = filepath.Join(t.TempDir(), "does-not-exist")
 	// A check that cannot verify anything must fail closed, not pass silently
@@ -132,6 +128,7 @@ func TestCheck_usrReadonly_failsWhenMountinfoUnreadable(t *testing.T) {
 // ── git-credentials ───────────────────────────────────────────────────────────
 
 func TestCheck_gitCredentials_pass_when_absent(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	r := ch.checkGitCredentials()
 	if !r.Passed {
@@ -140,8 +137,9 @@ func TestCheck_gitCredentials_pass_when_absent(t *testing.T) {
 }
 
 func TestCheck_gitCredentials_fail_when_present(t *testing.T) {
+	t.Parallel()
 	ch, home := newChecker(t)
-	writeFile(t, filepath.Join(home, ".git-credentials"), "https://user:token@github.com\n")
+	testutil.WriteText(t, filepath.Join(home, ".git-credentials"), "https://user:token@github.com\n")
 	r := ch.checkGitCredentials()
 	if r.Passed {
 		t.Error("expected git-credentials to fail when file present")
@@ -154,6 +152,7 @@ func TestCheck_gitCredentials_fail_when_present(t *testing.T) {
 // ── ssh-keys ──────────────────────────────────────────────────────────────────
 
 func TestCheck_sshKeys_pass_when_absent(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	r := ch.checkSSHKeys()
 	if !r.Passed {
@@ -162,8 +161,9 @@ func TestCheck_sshKeys_pass_when_absent(t *testing.T) {
 }
 
 func TestCheck_sshKeys_fail_on_private_key(t *testing.T) {
+	t.Parallel()
 	ch, home := newChecker(t)
-	writeFile(t, filepath.Join(home, ".ssh", "id_ed25519"), "PRIVATE KEY DATA")
+	testutil.WriteText(t, filepath.Join(home, ".ssh", "id_ed25519"), "PRIVATE KEY DATA")
 	r := ch.checkSSHKeys()
 	if r.Passed {
 		t.Error("expected ssh-keys to fail when private key present")
@@ -174,8 +174,9 @@ func TestCheck_sshKeys_fail_on_private_key(t *testing.T) {
 }
 
 func TestCheck_sshKeys_pass_with_only_pubkey(t *testing.T) {
+	t.Parallel()
 	ch, home := newChecker(t)
-	writeFile(t, filepath.Join(home, ".ssh", "id_ed25519.pub"), "ssh-ed25519 AAAA...")
+	testutil.WriteText(t, filepath.Join(home, ".ssh", "id_ed25519.pub"), "ssh-ed25519 AAAA...")
 	r := ch.checkSSHKeys()
 	if !r.Passed {
 		t.Errorf("expected ssh-keys to pass with only .pub file, got: %s", r.Detail)
@@ -183,8 +184,9 @@ func TestCheck_sshKeys_pass_with_only_pubkey(t *testing.T) {
 }
 
 func TestCheck_sshKeys_pass_with_known_hosts_only(t *testing.T) {
+	t.Parallel()
 	ch, home := newChecker(t)
-	writeFile(t, filepath.Join(home, ".ssh", "known_hosts"), "github.com ssh-ed25519 ...")
+	testutil.WriteText(t, filepath.Join(home, ".ssh", "known_hosts"), "github.com ssh-ed25519 ...")
 	r := ch.checkSSHKeys()
 	if !r.Passed {
 		t.Errorf("expected ssh-keys to pass with only known_hosts, got: %s", r.Detail)
@@ -194,6 +196,7 @@ func TestCheck_sshKeys_pass_with_known_hosts_only(t *testing.T) {
 // ── gpg-keys ──────────────────────────────────────────────────────────────────
 
 func TestCheck_gpgKeys_pass_when_absent(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	r := ch.checkGPGKeys()
 	if !r.Passed {
@@ -202,8 +205,9 @@ func TestCheck_gpgKeys_pass_when_absent(t *testing.T) {
 }
 
 func TestCheck_gpgKeys_fail_when_present(t *testing.T) {
+	t.Parallel()
 	ch, home := newChecker(t)
-	writeFile(t, filepath.Join(home, ".gnupg", "pubring.kbx"), "keyring data")
+	testutil.WriteText(t, filepath.Join(home, ".gnupg", "pubring.kbx"), "keyring data")
 	r := ch.checkGPGKeys()
 	if r.Passed {
 		t.Error("expected gpg-keys to fail when ~/.gnupg non-empty")
@@ -270,6 +274,7 @@ func TestCheck_envSecrets_detects_broaderPatterns(t *testing.T) {
 // name-only heuristic that can both over- and under-match should not carry
 // the weight of a High/Critical finding (issue #11).
 func TestCheck_envSecrets_isMediumSeverity(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	if got := ch.checkEnvSecrets().Severity; got != SeverityMedium {
 		t.Errorf("env-secrets severity = %v, want SeverityMedium", got)
@@ -279,6 +284,7 @@ func TestCheck_envSecrets_isMediumSeverity(t *testing.T) {
 // ── docker-socket ─────────────────────────────────────────────────────────────
 
 func TestCheck_dockerSocket_pass_when_absent(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	ch.DockerSocketPath = filepath.Join(t.TempDir(), "docker.sock")
 	r := ch.checkDockerSocket()
@@ -288,6 +294,7 @@ func TestCheck_dockerSocket_pass_when_absent(t *testing.T) {
 }
 
 func TestCheck_dockerSocket_pass_when_hidden(t *testing.T) {
+	t.Parallel()
 	// inner hides the socket by binding /dev/null over it: the path exists,
 	// which the old Stat-based check reported as accessible on every Docker host.
 	ch, _ := newChecker(t)
@@ -299,6 +306,7 @@ func TestCheck_dockerSocket_pass_when_hidden(t *testing.T) {
 }
 
 func TestCheck_dockerSocket_fail_when_socket_accepts(t *testing.T) {
+	t.Parallel()
 	dir, err := os.MkdirTemp("", "inner-docker") // short path: sun_path is 108 bytes
 	if err != nil {
 		t.Fatal(err)
@@ -321,6 +329,7 @@ func TestCheck_dockerSocket_fail_when_socket_accepts(t *testing.T) {
 }
 
 func TestCheck_dockerSocket_coversDockerDesktopSocket(t *testing.T) {
+	t.Parallel()
 	// No DockerSocketPath: every docker-socket entry of the hide list is
 	// checked, Docker Desktop's under the home included. The home is kept short
 	// because sun_path is 108 bytes.
@@ -355,6 +364,7 @@ func TestCheck_dockerSocket_coversDockerDesktopSocket(t *testing.T) {
 // ── netrc ─────────────────────────────────────────────────────────────────────
 
 func TestCheck_netrc_pass_when_absent(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	r := ch.checkNetrc()
 	if !r.Passed {
@@ -363,8 +373,9 @@ func TestCheck_netrc_pass_when_absent(t *testing.T) {
 }
 
 func TestCheck_netrc_fail_when_present(t *testing.T) {
+	t.Parallel()
 	ch, home := newChecker(t)
-	writeFile(t, filepath.Join(home, ".netrc"), "machine example.com login user password secret")
+	testutil.WriteText(t, filepath.Join(home, ".netrc"), "machine example.com login user password secret")
 	r := ch.checkNetrc()
 	if r.Passed {
 		t.Error("expected netrc to fail when ~/.netrc present")
@@ -410,6 +421,7 @@ func TestCheck_shimsActive_pass_when_no_shims_expected(t *testing.T) {
 // ── network-policy ────────────────────────────────────────────────────────────
 
 func TestCheck_networkPolicy_pass_when_blocked(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	// dialFn is blockedDialFn from newChecker.
 	r := ch.checkNetworkPolicy()
@@ -419,6 +431,7 @@ func TestCheck_networkPolicy_pass_when_blocked(t *testing.T) {
 }
 
 func TestCheck_networkPolicy_fail_when_open(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	ch.dialFn = openDialFn
 	r := ch.checkNetworkPolicy()
@@ -428,6 +441,7 @@ func TestCheck_networkPolicy_fail_when_open(t *testing.T) {
 }
 
 func TestCheck_networkPolicy_skip_when_networkFull(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	ch.NetworkMode = config.NetworkFull
 	ch.dialFn = openDialFn // network open but intentional
@@ -446,6 +460,7 @@ func TestCheck_networkPolicy_skip_when_networkFull(t *testing.T) {
 // escape) is identical, and skipping the probe on an unrecognised mode would
 // silently certify a sandbox nobody verified.
 func TestCheck_networkPolicy_probes_everyModeButFull(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"", config.NetworkOff, config.NetworkAllowlist, "bogus"} {
 		ch, _ := newChecker(t)
 		ch.NetworkMode = mode
@@ -459,6 +474,7 @@ func TestCheck_networkPolicy_probes_everyModeButFull(t *testing.T) {
 // ── Custom checks ─────────────────────────────────────────────────────────────
 
 func TestCheck_custom_pass(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	ch.Custom = []config.CustomCheck{
 		{Name: "true sempre", Cmd: "true", Severity: "critical"},
@@ -474,6 +490,7 @@ func TestCheck_custom_pass(t *testing.T) {
 }
 
 func TestCheck_custom_fail(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	ch.Custom = []config.CustomCheck{
 		{Name: "sempre fallisce", Cmd: "false", Severity: "high"},
@@ -492,6 +509,7 @@ func TestCheck_custom_fail(t *testing.T) {
 }
 
 func TestCheck_custom_severityParsed(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	ch.Custom = []config.CustomCheck{
 		{Name: "c", Cmd: "false", Severity: "critical"},
@@ -506,8 +524,9 @@ func TestCheck_custom_severityParsed(t *testing.T) {
 // ── Allow override ────────────────────────────────────────────────────────────
 
 func TestRun_allowOverride_downgradesSSHKeysToInfo(t *testing.T) {
+	t.Parallel()
 	ch, home := newChecker(t)
-	writeFile(t, filepath.Join(home, ".ssh", "id_ed25519"), "private key")
+	testutil.WriteText(t, filepath.Join(home, ".ssh", "id_ed25519"), "private key")
 	ch.Allow = []string{"ssh-keys"}
 	report := ch.Run()
 	res, ok := findResult(report, "ssh-keys")
@@ -526,8 +545,9 @@ func TestRun_allowOverride_downgradesSSHKeysToInfo(t *testing.T) {
 }
 
 func TestRun_allowOverride_doesNotAffectUnrelatedCheck(t *testing.T) {
+	t.Parallel()
 	ch, home := newChecker(t)
-	writeFile(t, filepath.Join(home, ".netrc"), "machine host login user password secret")
+	testutil.WriteText(t, filepath.Join(home, ".netrc"), "machine host login user password secret")
 	ch.Allow = []string{"ssh-keys"} // only ssh-keys allowed, not netrc
 	report := ch.Run()
 	res, ok := findResult(report, "netrc")
@@ -545,6 +565,7 @@ func TestRun_allowOverride_doesNotAffectUnrelatedCheck(t *testing.T) {
 // ── Report ────────────────────────────────────────────────────────────────────
 
 func TestReport_conformant_allPass(t *testing.T) {
+	t.Parallel()
 	r := Report{Results: []CheckResult{
 		{Passed: true, Severity: SeverityCritical},
 		{Passed: true, Severity: SeverityHigh},
@@ -555,6 +576,7 @@ func TestReport_conformant_allPass(t *testing.T) {
 }
 
 func TestReport_conformant_false_on_failure(t *testing.T) {
+	t.Parallel()
 	r := Report{Results: []CheckResult{
 		{Passed: true, Severity: SeverityCritical},
 		{Passed: false, Severity: SeverityMedium},
@@ -565,6 +587,7 @@ func TestReport_conformant_false_on_failure(t *testing.T) {
 }
 
 func TestReport_render_includesSummary(t *testing.T) {
+	t.Parallel()
 	r := Report{Results: []CheckResult{
 		{ID: "no-root", Name: "user is not root", Passed: true, Severity: SeverityCritical},
 		{ID: "ssh-keys", Name: "~/.ssh not accessible", Passed: false, Severity: SeverityHigh, Detail: "~/.ssh/id_ed25519 found"},
@@ -581,6 +604,7 @@ func TestReport_render_includesSummary(t *testing.T) {
 }
 
 func TestReport_render_suggest_includesSnippet(t *testing.T) {
+	t.Parallel()
 	r := Report{Results: []CheckResult{
 		{
 			ID:       "ssh-keys",
@@ -601,6 +625,7 @@ func TestReport_render_suggest_includesSnippet(t *testing.T) {
 }
 
 func TestReport_render_allowOverride_showsInfo(t *testing.T) {
+	t.Parallel()
 	r := Report{Results: []CheckResult{
 		{ID: "ssh-keys", Name: "~/.ssh not accessible", Passed: true,
 			Severity: SeverityInfo, AllowOverride: true},
@@ -635,6 +660,7 @@ func fakeProcNetUnix(t *testing.T, names ...string) string {
 }
 
 func TestCheck_abstractSockets_failWhenReachable(t *testing.T) {
+	t.Parallel()
 	l, err := net.Listen("unix", "@inner-verify-abstract-test")
 	if err != nil {
 		t.Fatal(err)
@@ -655,6 +681,7 @@ func TestCheck_abstractSockets_failWhenReachable(t *testing.T) {
 }
 
 func TestCheck_abstractSockets_passWhenRefused(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	ch.NetworkMode = config.NetworkFull
 	ch.dialFn = net.DialTimeout
@@ -665,6 +692,7 @@ func TestCheck_abstractSockets_passWhenRefused(t *testing.T) {
 }
 
 func TestCheck_abstractSockets_passInPrivateNetns(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	ch.NetworkMode = config.NetworkOff
 	ch.dialFn = func(string, string, time.Duration) (net.Conn, error) {
@@ -682,6 +710,7 @@ func TestCheck_abstractSockets_passInPrivateNetns(t *testing.T) {
 // one finishes first: built-ins in their fixed order, then the sensitive
 // resources, then custom checks in profile order.
 func TestRun_orderIsStable(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	ch.Custom = []config.CustomCheck{
 		{Name: "slow", Cmd: "sleep 0.2"},
@@ -723,6 +752,7 @@ func TestRun_orderIsStable(t *testing.T) {
 // probe (a built-in) would finish before any custom check started and never
 // see the file.
 func TestRun_checksOverlap(t *testing.T) {
+	t.Parallel()
 	ch, _ := newChecker(t)
 	marker := filepath.Join(t.TempDir(), "custom-started")
 	ch.Custom = []config.CustomCheck{{Name: "marker", Cmd: "touch " + marker}}

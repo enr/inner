@@ -4,9 +4,12 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/enr/inner/internal/testutil"
 )
 
 func TestProjectRootOf(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"/p/.config/inner.toml":              "/p",
 		"/p/.config/inner.local.toml":        "/p",
@@ -42,6 +45,7 @@ func TestResolveProfileValue(t *testing.T) {
 }
 
 func TestResolveAliasProfiles(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ in, want string }{
 		{"run -p shell", "run -p shell"},
 		{"run --profile p/x.toml", "run --profile /r/p/x.toml"},
@@ -73,18 +77,19 @@ func TestResolveAliasProfiles(t *testing.T) {
 // its relative profile paths must resolve against the ancestor, not the
 // working directory.
 func TestBuild_ancestorProjectDefaultProfilePath(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	root := t.TempDir()
 	workDir := filepath.Join(root, "sub", "project")
-	writeFile(t, filepath.Join(workDir, "README"), "x")
-	writeFile(t, filepath.Join(root, ".config", "inner", "config.toml"), `
+	testutil.WriteText(t, filepath.Join(workDir, "README"), "x")
+	testutil.WriteText(t, filepath.Join(root, ".config", "inner", "config.toml"), `
 default_profile = ".config/inner/profiles/dev.toml"
 
 [aliases]
 d = "run --profile .config/inner/profiles/dev.toml"
 `)
 	profile := filepath.Join(root, ".config", "inner", "profiles", "dev.toml")
-	writeFile(t, profile, `[entrypoint]
+	testutil.WriteText(t, profile, `[entrypoint]
 cmd = "zsh"
 `)
 

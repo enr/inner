@@ -8,6 +8,7 @@ import (
 
 // TestAutoLimits_fields verifies AutoLimits returns non-empty, plausible values.
 func TestAutoLimits_fields(t *testing.T) {
+	t.Parallel()
 	l := AutoLimits()
 	if l.Memory == "" {
 		t.Error("AutoLimits.Memory is empty")
@@ -29,6 +30,7 @@ func TestAutoLimits_fields(t *testing.T) {
 // TestMemoryStringFromTotalKB exercises the memory-calculation helper with
 // representative values, without touching /proc/meminfo.
 func TestMemoryStringFromTotalKB(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		totalKB int64
 		want    string
@@ -61,6 +63,7 @@ func TestMemoryStringFromTotalKB(t *testing.T) {
 
 // TestNormalizeCPUQuota covers all accepted input forms and expected errors.
 func TestNormalizeCPUQuota(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		input   string
 		want    string
@@ -101,6 +104,7 @@ func TestNormalizeCPUQuota(t *testing.T) {
 
 // TestResourceLimitsIsZero checks IsZero for the zero value and each field set.
 func TestResourceLimitsIsZero(t *testing.T) {
+	t.Parallel()
 	if !(ResourceLimits{}).IsZero() {
 		t.Error("empty ResourceLimits should be zero")
 	}

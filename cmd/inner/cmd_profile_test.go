@@ -15,6 +15,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/enr/inner/internal/config"
+	"github.com/enr/inner/internal/testutil"
 )
 
 // newTestApp returns an App wired to a temp directory with a no-op editorFn.
@@ -36,16 +37,6 @@ func newTestAppWithWorkDir(t *testing.T) (*App, string, string) {
 		loader:   config.NewLoaderWithWorkDir(dir, workDir),
 		editorFn: func(string) error { return nil },
 	}, dir, workDir
-}
-
-func writeTestFile(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatalf("write %s: %v", path, err)
-	}
 }
 
 func newProfileTLSServer(t *testing.T, handler http.Handler) *httptest.Server {
@@ -90,9 +81,9 @@ func TestProfileList_empty(t *testing.T) {
 
 func TestProfileList_withProfiles(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "alpha.toml"),
+	testutil.WriteProfile(t, dir, "alpha",
 		`name = "alpha"\ndescription = "Alpha profile"`)
-	writeTestFile(t, filepath.Join(dir, "profiles", "beta.toml"),
+	testutil.WriteProfile(t, dir, "beta",
 		`name = "beta"\ndescription = "Beta profile"`)
 
 	var buf bytes.Buffer
@@ -143,8 +134,8 @@ func TestProfileListCmd_installsDefaults(t *testing.T) {
 
 func TestProfileList_ignoresNonToml(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "real.toml"), `name = "real"`)
-	writeTestFile(t, filepath.Join(dir, "profiles", "README.md"), `# ignore me`)
+	testutil.WriteProfile(t, dir, "real", `name = "real"`)
+	testutil.WriteText(t, filepath.Join(dir, "profiles", "README.md"), `# ignore me`)
 
 	var buf bytes.Buffer
 	if err := app.profileList(&buf, false, false); err != nil {
@@ -158,9 +149,9 @@ func TestProfileList_ignoresNonToml(t *testing.T) {
 
 func TestProfileList_localProfiles(t *testing.T) {
 	app, dir, workDir := newTestAppWithWorkDir(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "global.toml"),
+	testutil.WriteProfile(t, dir, "global",
 		`name = "global"\ndescription = "Global profile"`)
-	writeTestFile(t, filepath.Join(workDir, ".config", "inner", "profiles", "local.toml"),
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner", "profiles", "local.toml"),
 		`name = "local"\ndescription = "Local profile"`)
 
 	var buf bytes.Buffer
@@ -181,10 +172,10 @@ func TestProfileList_localProfiles(t *testing.T) {
 
 func TestProfileList_defaultMarked(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "config.toml"), `default_profile = "alpha"`)
-	writeTestFile(t, filepath.Join(dir, "profiles", "alpha.toml"),
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `default_profile = "alpha"`)
+	testutil.WriteProfile(t, dir, "alpha",
 		`name = "alpha"\ndescription = "Alpha profile"`)
-	writeTestFile(t, filepath.Join(dir, "profiles", "beta.toml"),
+	testutil.WriteProfile(t, dir, "beta",
 		`name = "beta"\ndescription = "Beta profile"`)
 
 	var buf bytes.Buffer
@@ -209,9 +200,9 @@ func TestProfileList_defaultMarked(t *testing.T) {
 func TestProfileList_defaultAsPath(t *testing.T) {
 	// default_profile set to a file path like ".config/inner/profiles/local-prof.toml"
 	app, _, workDir := newTestAppWithWorkDir(t)
-	writeTestFile(t, filepath.Join(workDir, ".config", "inner.toml"),
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner.toml"),
 		`default_profile = ".config/inner/profiles/local-prof.toml"`)
-	writeTestFile(t, filepath.Join(workDir, ".config", "inner", "profiles", "local-prof.toml"),
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner", "profiles", "local-prof.toml"),
 		`name = "local-prof"\ndescription = "My local profile"`)
 
 	var buf bytes.Buffer
@@ -226,8 +217,8 @@ func TestProfileList_defaultAsPath(t *testing.T) {
 
 func TestProfileList_localDefaultMarked(t *testing.T) {
 	app, _, workDir := newTestAppWithWorkDir(t)
-	writeTestFile(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "local-prof"`)
-	writeTestFile(t, filepath.Join(workDir, ".config", "inner", "profiles", "local-prof.toml"),
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "local-prof"`)
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner", "profiles", "local-prof.toml"),
 		`name = "local-prof"\ndescription = "My local profile"`)
 
 	var buf bytes.Buffer
@@ -247,7 +238,7 @@ func TestProfileList_localDefaultMarked(t *testing.T) {
 
 func TestProfileShow_exists(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "myprof.toml"), `name = "myprof"`)
+	testutil.WriteProfile(t, dir, "myprof", `name = "myprof"`)
 
 	var buf bytes.Buffer
 	if err := app.profileShow(&buf, "myprof"); err != nil {
@@ -270,7 +261,7 @@ func TestProfileShow_byPath(t *testing.T) {
 	app, _ := newTestApp(t)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "custom.toml")
-	writeTestFile(t, path, `name = "custom"`)
+	testutil.WriteText(t, path, `name = "custom"`)
 
 	var buf bytes.Buffer
 	if err := app.profileShow(&buf, path); err != nil {
@@ -304,8 +295,8 @@ func TestResolveValidateNames_noArgsNoAll(t *testing.T) {
 
 func TestResolveValidateNames_all(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "a.toml"), ``)
-	writeTestFile(t, filepath.Join(dir, "profiles", "b.toml"), ``)
+	testutil.WriteProfile(t, dir, "a", ``)
+	testutil.WriteProfile(t, dir, "b", ``)
 
 	names, err := app.resolveValidateNames(nil, true)
 	if err != nil {
@@ -320,7 +311,7 @@ func TestResolveValidateNames_all(t *testing.T) {
 
 func TestProfileValidate_ok(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "good.toml"), `
+	testutil.WriteProfile(t, dir, "good", `
 [entrypoint]
 interactive = true
 `)
@@ -356,7 +347,7 @@ func TestProfileValidate_loadError(t *testing.T) {
 
 func TestProfileValidate_mountMissing(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "bad.toml"), `
+	testutil.WriteProfile(t, dir, "bad", `
 [mounts]
 "/nonexistent/path/xyz" = { dest = "/workspace", mode = "rw" }
 [entrypoint]
@@ -384,7 +375,7 @@ func TestProfileNew_creates(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Errorf("expected profile file to exist at %s: %v", path, err)
 	}
-	data := mustReadFile(t, path)
+	data := testutil.ReadFile(t, path)
 	if !strings.Contains(string(data), `name = "fresh"`) {
 		t.Errorf("expected template content with name, got: %s", data)
 	}
@@ -392,7 +383,7 @@ func TestProfileNew_creates(t *testing.T) {
 
 func TestProfileNew_alreadyExists(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "exists.toml"), `name = "exists"`)
+	testutil.WriteProfile(t, dir, "exists", `name = "exists"`)
 
 	err := app.profileNew(&bytes.Buffer{}, "exists")
 	if err == nil || !strings.Contains(err.Error(), `profile "exists" already exists`) {
@@ -428,7 +419,7 @@ func TestProfileEdit_exists(t *testing.T) {
 		called = true
 		return nil
 	}
-	writeTestFile(t, filepath.Join(dir, "profiles", "edit-me.toml"), `name = "edit-me"`)
+	testutil.WriteProfile(t, dir, "edit-me", `name = "edit-me"`)
 
 	if err := app.profileEdit(&bytes.Buffer{}, "edit-me"); err != nil {
 		t.Fatal(err)
@@ -458,7 +449,7 @@ func TestProfileEdit_localProfile(t *testing.T) {
 		return nil
 	}
 	localPath := filepath.Join(workDir, ".config", "inner", "profiles", "local-only.toml")
-	writeTestFile(t, localPath, `name = "local-only"`)
+	testutil.WriteText(t, localPath, `name = "local-only"`)
 
 	if err := app.profileEdit(&bytes.Buffer{}, "local-only"); err != nil {
 		t.Fatalf("profileEdit: %v", err)
@@ -480,9 +471,9 @@ func TestProfileEdit_localOverridesGlobal(t *testing.T) {
 		editedPath = path
 		return nil
 	}
-	writeTestFile(t, filepath.Join(dir, "profiles", "shared.toml"), `name = "shared"`)
+	testutil.WriteProfile(t, dir, "shared", `name = "shared"`)
 	localPath := filepath.Join(workDir, ".config", "inner", "profiles", "shared.toml")
-	writeTestFile(t, localPath, `name = "shared"`)
+	testutil.WriteText(t, localPath, `name = "shared"`)
 
 	if err := app.profileEdit(&bytes.Buffer{}, "shared"); err != nil {
 		t.Fatalf("profileEdit: %v", err)
@@ -496,7 +487,7 @@ func TestProfileEdit_localOverridesGlobal(t *testing.T) {
 
 func TestProfileClone_ok(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "orig.toml"), `name = "orig"`)
+	testutil.WriteProfile(t, dir, "orig", `name = "orig"`)
 
 	var buf bytes.Buffer
 	if err := app.profileClone(&buf, "orig", "copy"); err != nil {
@@ -522,8 +513,8 @@ func TestProfileClone_srcNotFound(t *testing.T) {
 
 func TestProfileClone_dstExists(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "a.toml"), `name = "a"`)
-	writeTestFile(t, filepath.Join(dir, "profiles", "b.toml"), `name = "b"`)
+	testutil.WriteProfile(t, dir, "a", `name = "a"`)
+	testutil.WriteProfile(t, dir, "b", `name = "b"`)
 
 	err := app.profileClone(&bytes.Buffer{}, "a", "b")
 	if err == nil || !strings.Contains(err.Error(), `destination profile "b" already exists`) {
@@ -540,7 +531,7 @@ func TestProfileClone_dstExists(t *testing.T) {
 // that profileShowExplain appends a capability section after the raw TOML.
 func TestProfileShowExplain_claudeInteractive_showsCapabilitySection(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "claude-interactive.toml"), `
+	testutil.WriteProfile(t, dir, "claude-interactive", `
 schema_version = "1"
 name           = "claude-interactive"
 capabilities   = ["claude"]
@@ -574,7 +565,7 @@ cmd = "claude"
 // though the child profile file does not declare them directly.
 func TestProfileShowExplain_claudeContainers_showsInheritedCapability(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "claude-interactive.toml"), `
+	testutil.WriteProfile(t, dir, "claude-interactive", `
 schema_version = "1"
 name         = "claude-interactive"
 capabilities = ["claude"]
@@ -582,7 +573,7 @@ capabilities = ["claude"]
 [entrypoint]
 cmd = "claude"
 `)
-	writeTestFile(t, filepath.Join(dir, "profiles", "claude-containers.toml"), `
+	testutil.WriteProfile(t, dir, "claude-containers", `
 schema_version = "1"
 name    = "claude-containers"
 extends = "claude-interactive"
@@ -608,7 +599,7 @@ extends = "claude-interactive"
 // without capabilities produce no capability section in the explain output.
 func TestProfileShowExplain_noCapabilities_noSection(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "shell.toml"), `
+	testutil.WriteProfile(t, dir, "shell", `
 schema_version = "1"
 name = "shell"
 
@@ -634,7 +625,7 @@ cmd = "bash"
 // (without --explain) returns only the raw TOML even when capabilities are set.
 func TestProfileShowExplain_withoutFlag_rawTOMLOnly(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "claude-interactive.toml"), `
+	testutil.WriteProfile(t, dir, "claude-interactive", `
 schema_version = "1"
 name         = "claude-interactive"
 capabilities = ["claude"]
@@ -660,7 +651,7 @@ cmd = "claude"
 // TOML reflecting the profile fields.
 func TestProfileShowResolved_simpleProfile(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "shell.toml"), `
+	testutil.WriteProfile(t, dir, "shell", `
 schema_version = "1"
 name = "shell"
 
@@ -683,7 +674,7 @@ cmd = "bash"
 // via extends appear in the resolved output even though the child file omits them.
 func TestProfileShowResolved_extendsResolved(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 schema_version = "1"
 name         = "base"
 capabilities = ["claude"]
@@ -691,7 +682,7 @@ capabilities = ["claude"]
 [entrypoint]
 cmd = "claude"
 `)
-	writeTestFile(t, filepath.Join(dir, "profiles", "child.toml"), `
+	testutil.WriteProfile(t, dir, "child", `
 schema_version = "1"
 name    = "child"
 extends = "base"
@@ -725,7 +716,7 @@ func TestProfileTemplate_isValidTOML(t *testing.T) {
 	// Verify the template can be loaded by the config loader.
 	dir := t.TempDir()
 	app := &App{loader: config.NewLoader(dir), editorFn: func(string) error { return nil }}
-	writeTestFile(t, filepath.Join(dir, "profiles", "tpl.toml"), profileTemplate("tpl"))
+	testutil.WriteProfile(t, dir, "tpl", profileTemplate("tpl"))
 
 	if _, err := app.loader.LoadProfile("tpl"); err != nil {
 		t.Errorf("profileTemplate produces invalid TOML: %v", err)
@@ -736,9 +727,9 @@ func TestProfileTemplate_isValidTOML(t *testing.T) {
 
 func TestProfileList_sameNameNormalMode(t *testing.T) {
 	app, dir, workDir := newTestAppWithWorkDir(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "foo.toml"),
+	testutil.WriteProfile(t, dir, "foo",
 		`name = "foo"\ndescription = "global foo"`)
-	writeTestFile(t, filepath.Join(workDir, ".config", "inner", "profiles", "foo.toml"),
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner", "profiles", "foo.toml"),
 		`name = "foo"\ndescription = "local foo"`)
 
 	var buf bytes.Buffer
@@ -762,9 +753,9 @@ func TestProfileList_sameNameNormalMode(t *testing.T) {
 
 func TestProfileList_wideShadowed(t *testing.T) {
 	app, dir, workDir := newTestAppWithWorkDir(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "foo.toml"),
+	testutil.WriteProfile(t, dir, "foo",
 		`name = "foo"\ndescription = "global foo"`)
-	writeTestFile(t, filepath.Join(workDir, ".config", "inner", "profiles", "foo.toml"),
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner", "profiles", "foo.toml"),
 		`name = "foo"\ndescription = "local foo"`)
 
 	var buf bytes.Buffer
@@ -787,9 +778,9 @@ func TestProfileList_wideShadowed(t *testing.T) {
 
 func TestProfileList_wideMode(t *testing.T) {
 	app, dir, workDir := newTestAppWithWorkDir(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "alpha.toml"),
+	testutil.WriteProfile(t, dir, "alpha",
 		`name = "alpha"\ndescription = "Alpha"`)
-	writeTestFile(t, filepath.Join(workDir, ".config", "inner", "profiles", "beta.toml"),
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner", "profiles", "beta.toml"),
 		`name = "beta"\ndescription = "Beta"`)
 
 	var buf bytes.Buffer
@@ -869,7 +860,7 @@ func TestProfileInstallFromURL_conflictNoForce(t *testing.T) {
 	}))
 
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "remote-test.toml"), `name = "existing"`)
+	testutil.WriteProfile(t, dir, "remote-test", `name = "existing"`)
 
 	err := app.profileInstallFromURL(&bytes.Buffer{}, srv.URL+"/remote-test.toml", "", false, "")
 	if err == nil {
@@ -887,12 +878,12 @@ func TestProfileInstallFromURL_forceOverwrite(t *testing.T) {
 	}))
 
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "remote-test.toml"), `name = "old"`)
+	testutil.WriteProfile(t, dir, "remote-test", `name = "old"`)
 
 	if err := app.profileInstallFromURL(&bytes.Buffer{}, srv.URL+"/remote-test.toml", "", true, ""); err != nil {
 		t.Fatalf("unexpected error with --force: %v", err)
 	}
-	data := mustReadFile(t, filepath.Join(dir, "profiles", "remote-test.toml"))
+	data := testutil.ReadFile(t, filepath.Join(dir, "profiles", "remote-test.toml"))
 	if string(data) != minimalProfileTOML {
 		t.Errorf("expected overwritten content, got: %q", data)
 	}
@@ -969,9 +960,9 @@ func TestProfileInstallFromURL_nameFromURLSegment(t *testing.T) {
 // would use: default_profile from the project config in the conventional path.
 func TestProfileShowCmd_noArgs_usesCurrentProfile(t *testing.T) {
 	app, dir, workDir := newTestAppWithWorkDir(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "other.toml"), `name = "other"`)
-	writeTestFile(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "project-one"`)
-	writeTestFile(t, filepath.Join(workDir, ".config", "inner", "profiles", "project-one.toml"), `name = "project-one"`)
+	testutil.WriteProfile(t, dir, "other", `name = "other"`)
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner.toml"), `default_profile = "project-one"`)
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner", "profiles", "project-one.toml"), `name = "project-one"`)
 
 	root := buildRootCmd(app)
 	var buf bytes.Buffer
@@ -1014,7 +1005,7 @@ func TestProfileShowCmd_noArgs_noDefaultProfile(t *testing.T) {
 // the layer each entry came from, since none of it is visible in the raw TOML.
 func TestProfileShowExplain_showsEffectiveNetwork(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "netprof.toml"), `
+	testutil.WriteProfile(t, dir, "netprof", `
 schema_version = "1"
 name           = "netprof"
 capabilities   = ["claude"]
@@ -1051,7 +1042,7 @@ network_deny  = ["telemetry.example.com"]
 // the answer to "what does this profile do about network?".
 func TestProfileShowExplain_noCapabilities_stillShowsNetwork(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "plain.toml"), `
+	testutil.WriteProfile(t, dir, "plain", `
 schema_version = "1"
 name = "plain"
 
@@ -1072,7 +1063,7 @@ network = false
 // union (groups expanded, capability defaults included), not the raw entries.
 func TestProfileShowResolved_expandsNetworkAllow(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "netprof.toml"), `
+	testutil.WriteProfile(t, dir, "netprof", `
 schema_version = "1"
 name           = "netprof"
 capabilities   = ["claude"]
@@ -1102,7 +1093,7 @@ network_allow = ["@npm"]
 // file itself gives the reader no clue.
 func TestProfileShow_legacyProfile_showsResolvedNetwork(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "legacy.toml"), `
+	testutil.WriteProfile(t, dir, "legacy", `
 schema_version = "1"
 name = "legacy"
 
@@ -1128,7 +1119,7 @@ cmd = "bash"
 // resolved mode, not echo the bool.
 func TestProfileShow_legacyNetworkBool_showsFull(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "legacy-net.toml"), `
+	testutil.WriteProfile(t, dir, "legacy-net", `
 schema_version = "1"
 name = "legacy-net"
 
@@ -1149,7 +1140,7 @@ network = true
 // the layer each came from, like the --explain section.
 func TestProfileShow_allowlist_commentsListDestinations(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "al.toml"), `
+	testutil.WriteProfile(t, dir, "al", `
 schema_version = "1"
 name           = "al"
 capabilities   = ["claude"]
@@ -1181,7 +1172,7 @@ network_deny  = ["telemetry.example.com"]
 // repeat the same thing as comments.
 func TestProfileShowExplain_doesNotRepeatNetworkComment(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "plain2.toml"), `
+	testutil.WriteProfile(t, dir, "plain2", `
 schema_version = "1"
 name = "plain2"
 `)
@@ -1204,7 +1195,7 @@ name = "plain2"
 // the layer that set it.
 func TestProfileExplain_attributesEachValueToItsLayer(t *testing.T) {
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "base.toml"), `
+	testutil.WriteProfile(t, dir, "base", `
 [sandbox]
 home = "host-ro"
 allow = ["ssh-agent"]
@@ -1212,7 +1203,7 @@ allow = ["ssh-agent"]
 [env]
 inherit = ["TERM"]
 `)
-	writeTestFile(t, filepath.Join(dir, "profiles", "mid.toml"), `
+	testutil.WriteProfile(t, dir, "mid", `
 extends = "base"
 capabilities = ["claude"]
 
@@ -1222,7 +1213,7 @@ home = "isolated"
 [mounts]
 "/src" = { dest = "/work", mode = "rw" }
 `)
-	writeTestFile(t, filepath.Join(dir, "profiles", "leaf.toml"), `
+	testutil.WriteProfile(t, dir, "leaf", `
 extends = "mid"
 
 [sandbox]
@@ -1280,9 +1271,9 @@ func TestProfileExplain_unknownProfile(t *testing.T) {
 
 func TestProfileList_json(t *testing.T) {
 	app, dir, workDir := newTestAppWithWorkDir(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "default.toml"), "description = \"global default\"\n")
-	writeTestFile(t, filepath.Join(dir, "profiles", "shared.toml"), "description = \"global shared\"\nexperimental = true\n")
-	writeTestFile(t, filepath.Join(workDir, ".config", "inner", "profiles", "shared.toml"), "description = \"local shared\"\n")
+	testutil.WriteProfile(t, dir, "default", "description = \"global default\"\n")
+	testutil.WriteProfile(t, dir, "shared", "description = \"global shared\"\nexperimental = true\n")
+	testutil.WriteText(t, filepath.Join(workDir, ".config", "inner", "profiles", "shared.toml"), "description = \"local shared\"\n")
 
 	var buf bytes.Buffer
 	if err := app.profileList(&buf, false, true); err != nil {

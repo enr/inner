@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/enr/inner/internal/config"
+	"github.com/enr/inner/internal/testutil"
 )
 
 // issuesContain reports whether any issue of the given level mentions substr.
@@ -19,6 +20,7 @@ func issuesContain(r Result, level Level, substr string) bool {
 }
 
 func TestValidate_home_validModes(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"", config.HomeHostRO, config.HomeIsolated} {
 		p := &config.Profile{
 			Sandbox:    config.SandboxConfig{Home: mode},
@@ -31,6 +33,7 @@ func TestValidate_home_validModes(t *testing.T) {
 }
 
 func TestValidate_home_unknownModeIsAnError(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Sandbox:    config.SandboxConfig{Home: "isolate"},
 		Entrypoint: config.EntrypointConfig{Interactive: true},
@@ -45,6 +48,7 @@ func TestValidate_home_unknownModeIsAnError(t *testing.T) {
 }
 
 func TestValidate_homeAllow_withoutIsolatedWarns(t *testing.T) {
+	t.Parallel()
 	p := &config.Profile{
 		Sandbox:    config.SandboxConfig{HomeAllow: []string{"~/.local/bin"}},
 		Entrypoint: config.EntrypointConfig{Interactive: true},
@@ -59,7 +63,7 @@ func TestValidate_homeAllow_withoutIsolatedWarns(t *testing.T) {
 }
 
 func TestValidate_homeAllow_wholeHomeIsAnError(t *testing.T) {
-	home := withTempHome(t)
+	home := testutil.TempHome(t)
 	p := &config.Profile{
 		Sandbox: config.SandboxConfig{
 			Home:      config.HomeIsolated,
@@ -74,7 +78,7 @@ func TestValidate_homeAllow_wholeHomeIsAnError(t *testing.T) {
 }
 
 func TestValidate_homeAllow_sensitivePathWarns(t *testing.T) {
-	home := withTempHome(t)
+	home := testutil.TempHome(t)
 	p := &config.Profile{
 		Sandbox: config.SandboxConfig{
 			Home:      config.HomeIsolated,
@@ -96,7 +100,7 @@ func TestValidate_homeAllow_sensitivePathWarns(t *testing.T) {
 }
 
 func TestValidate_homeAllow_outsideHomeWarns(t *testing.T) {
-	withTempHome(t)
+	testutil.TempHome(t)
 	p := &config.Profile{
 		Sandbox: config.SandboxConfig{
 			Home:      config.HomeIsolated,
@@ -111,7 +115,7 @@ func TestValidate_homeAllow_outsideHomeWarns(t *testing.T) {
 }
 
 func TestValidate_isolatedHome_mountDestNeedNotExist(t *testing.T) {
-	home := withTempHome(t)
+	home := testutil.TempHome(t)
 	src := t.TempDir()
 	// bwrap creates this mount point inside the home tmpfs, so requiring it on
 	// the host would reject a perfectly valid profile.
@@ -143,6 +147,7 @@ func TestValidate_isolatedHome_mountDestNeedNotExist(t *testing.T) {
 }
 
 func TestValidate_gitDir(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		mode      string
 		wantError bool

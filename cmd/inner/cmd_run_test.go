@@ -19,6 +19,7 @@ import (
 	"github.com/enr/inner/internal/config"
 	"github.com/enr/inner/internal/executor"
 	"github.com/enr/inner/internal/isolator"
+	"github.com/enr/inner/internal/testutil"
 )
 
 // fakeIsolator is a test double that builds a simple no-op exec.Cmd.
@@ -70,12 +71,6 @@ func newRunTestApp(t *testing.T) (*App, string) {
 	app.isolatorFn = func() (isolator.Isolator, error) { return &fakeIsolator{}, nil }
 	app.launcherFn = executor.New
 	return app, dir
-}
-
-// minimalProfile writes a bare-minimum profile to dir/profiles/NAME.toml.
-func minimalProfile(t *testing.T, dir, name, content string) {
-	t.Helper()
-	writeTestFile(t, filepath.Join(dir, "profiles", name+".toml"), content)
 }
 
 // ── parseMount ────────────────────────────────────────────────────────────────
@@ -566,7 +561,7 @@ func TestLoadArgsFile_warnThreshold(t *testing.T) {
 
 func TestRunSandbox_dryRun_printsCommand(t *testing.T) {
 	app, dir := newRunTestApp(t)
-	minimalProfile(t, dir, "default", `
+	testutil.WriteProfile(t, dir, "default", `
 [entrypoint]
 cmd = "sh"
 interactive = false
@@ -592,7 +587,7 @@ func TestRunSandbox_dryRun_noExecution(t *testing.T) {
 		return executor.New() //nolint:staticcheck
 	}
 	_ = launcherCalled
-	minimalProfile(t, dir, "default", `
+	testutil.WriteProfile(t, dir, "default", `
 [entrypoint]
 cmd = "sh"
 interactive = false
@@ -612,7 +607,7 @@ func TestRunSandbox_nonZeroExitReleasesWorkspaceLock(t *testing.T) {
 	srcDir := t.TempDir()
 	workspacesPath := t.TempDir()
 	workspaceDest := filepath.Join(workspacesPath, "project")
-	minimalProfile(t, dir, "nonzero", fmt.Sprintf(`
+	testutil.WriteProfile(t, dir, "nonzero", fmt.Sprintf(`
 workspaces_path = %q
 
 [entrypoint]
@@ -650,7 +645,7 @@ interactive = false
 func TestRunSandbox_dryRun_withPrompt(t *testing.T) {
 	// --prompt is deprecated but must still appear in dry-run output.
 	app, dir := newRunTestApp(t)
-	minimalProfile(t, dir, "default", `
+	testutil.WriteProfile(t, dir, "default", `
 [entrypoint]
 cmd = "claude"
 args = ["--dangerously-skip-permissions"]
@@ -672,7 +667,7 @@ interactive = false
 
 func TestRunSandbox_dryRun_withArg(t *testing.T) {
 	app, dir := newRunTestApp(t)
-	minimalProfile(t, dir, "default", `
+	testutil.WriteProfile(t, dir, "default", `
 [entrypoint]
 cmd = "claude"
 args = ["--dangerously-skip-permissions"]
@@ -694,7 +689,7 @@ interactive = false
 
 func TestRunSandbox_dryRun_withArgsFile(t *testing.T) {
 	app, dir := newRunTestApp(t)
-	minimalProfile(t, dir, "default", `
+	testutil.WriteProfile(t, dir, "default", `
 [entrypoint]
 cmd = "claude"
 args = ["--dangerously-skip-permissions"]
@@ -724,7 +719,7 @@ func TestRunSandbox_dryRun_argsFileTilde(t *testing.T) {
 	t.Setenv("HOME", homeDir)
 
 	app, dir := newRunTestApp(t)
-	minimalProfile(t, dir, "default", `
+	testutil.WriteProfile(t, dir, "default", `
 [entrypoint]
 cmd         = "claude"
 interactive = false
@@ -761,7 +756,7 @@ func TestRunSandbox_missingProfile(t *testing.T) {
 
 func TestRunSandbox_unknownAllowKey_blocked(t *testing.T) {
 	app, dir := newRunTestApp(t)
-	minimalProfile(t, dir, "badallow", `
+	testutil.WriteProfile(t, dir, "badallow", `
 [entrypoint]
 interactive = true
 [sandbox]
@@ -781,7 +776,7 @@ allow = ["ssh-keys", "not-a-valid-key"]
 
 func TestRunSandbox_cursorFixShell_injectsPromptCommand(t *testing.T) {
 	app, dir := newRunTestApp(t)
-	minimalProfile(t, dir, "fix-shell", `
+	testutil.WriteProfile(t, dir, "fix-shell", `
 [entrypoint]
 cmd        = "/bin/bash"
 interactive = true
@@ -799,7 +794,7 @@ cursor_fix = "shell"
 
 func TestRunSandbox_cursorFixNone_noPromptCommand(t *testing.T) {
 	app, dir := newRunTestApp(t)
-	minimalProfile(t, dir, "fix-none", `
+	testutil.WriteProfile(t, dir, "fix-none", `
 [entrypoint]
 cmd         = "/bin/bash"
 interactive = true
@@ -816,7 +811,7 @@ interactive = true
 func TestRunSandbox_cursorFixNewlines_noPromptCommand(t *testing.T) {
 	// cursor_fix="newlines" prints \r\n on exit but does NOT inject PROMPT_COMMAND.
 	app, dir := newRunTestApp(t)
-	minimalProfile(t, dir, "fix-newlines", `
+	testutil.WriteProfile(t, dir, "fix-newlines", `
 [entrypoint]
 cmd        = "/bin/bash"
 interactive = true
@@ -963,7 +958,7 @@ func withFakeSystemdRun(t *testing.T) {
 	systemdUserSessionAvailableFn = func() bool { return true }
 	t.Cleanup(func() { systemdUserSessionAvailableFn = orig })
 	fakeDir := t.TempDir()
-	mustWriteFile(t, filepath.Join(fakeDir, "systemd-run"), []byte("#!/bin/sh\nexec \"$@\"\n"), 0o755)
+	testutil.WriteFile(t, filepath.Join(fakeDir, "systemd-run"), []byte("#!/bin/sh\nexec \"$@\"\n"), 0o755)
 	t.Setenv("PATH", fakeDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
@@ -1160,7 +1155,7 @@ func runWithScriptIsolator(t *testing.T, script, profile string) (string, error)
 	t.Helper()
 	app, dir := newRunTestApp(t)
 	app.isolatorFn = func() (isolator.Isolator, error) { return &scriptIsolator{script: script}, nil }
-	minimalProfile(t, dir, "p", profile)
+	testutil.WriteProfile(t, dir, "p", profile)
 	var buf bytes.Buffer
 	err := app.runSandbox(&buf, runCLIFlags{profile: "p"}, nil)
 	return buf.String(), err
@@ -1224,7 +1219,7 @@ func TestRunSandbox_otherExitCodesAreNotProbed(t *testing.T) {
 
 func TestRunSandbox_dryRunJSON(t *testing.T) {
 	app, dir := newRunTestApp(t)
-	minimalProfile(t, dir, "p", `
+	testutil.WriteProfile(t, dir, "p", `
 [sandbox]
 network_mode = "allowlist"
 network_allow = ["example.com"]
@@ -1272,7 +1267,7 @@ block = ["apt"]
 
 func TestRunCmd_jsonNeedsDryRun(t *testing.T) {
 	app, dir := newRunTestApp(t)
-	minimalProfile(t, dir, "default", "[entrypoint]\ncmd = \"sh\"\n")
+	testutil.WriteProfile(t, dir, "default", "[entrypoint]\ncmd = \"sh\"\n")
 	cmd := app.newRunCmd()
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&bytes.Buffer{})
@@ -1287,7 +1282,7 @@ func TestRunCmd_jsonNeedsDryRun(t *testing.T) {
 func TestRunCmd_warningsGoToStderr(t *testing.T) {
 	app, dir := newRunTestApp(t)
 	// Non-interactive without a timeout: inner warns before the run.
-	minimalProfile(t, dir, "p", "[entrypoint]\ncmd = \"true\"\ninteractive = false\n")
+	testutil.WriteProfile(t, dir, "p", "[entrypoint]\ncmd = \"true\"\ninteractive = false\n")
 	var stdout, stderr bytes.Buffer
 	cmd := app.newRunCmd()
 	cmd.SetOut(&stdout)

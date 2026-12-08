@@ -7,6 +7,7 @@ import (
 
 	"github.com/enr/inner/internal/config"
 	"github.com/enr/inner/internal/runtime"
+	"github.com/enr/inner/internal/testutil"
 )
 
 // withHome pins the home directory seen by the isolator for the duration of a
@@ -27,7 +28,7 @@ func TestBuild_homeHostRO_isTheDefault(t *testing.T) {
 			HomeMode:   mode,
 			Entrypoint: config.Entrypoint{Cmd: "sh"},
 		})
-		if hasSeq(args, "--tmpfs", "/home/tester") {
+		if testutil.HasSeq(args, "--tmpfs", "/home/tester") {
 			t.Errorf("home mode %q: unexpected home tmpfs, got %v", mode, args)
 		}
 	}
@@ -44,11 +45,11 @@ func TestBuild_homeIsolated_tmpfsBeforeMounts(t *testing.T) {
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
 
-	tmpfsIdx := indexSeq(args, "--tmpfs", "/home/tester")
+	tmpfsIdx := testutil.IndexSeq(args, "--tmpfs", "/home/tester")
 	if tmpfsIdx < 0 {
 		t.Fatalf("expected --tmpfs /home/tester, got %v", args)
 	}
-	bindIdx := indexSeq(args, "--bind", "/home/tester/projects/app", "/home/tester/projects/app")
+	bindIdx := testutil.IndexSeq(args, "--bind", "/home/tester/projects/app", "/home/tester/projects/app")
 	if bindIdx < 0 {
 		t.Fatalf("expected the workdir bind, got %v", args)
 	}
@@ -75,13 +76,13 @@ func TestBuild_homeIsolated_allowlistOnlyExistingPaths(t *testing.T) {
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
 
-	if !hasSeq(args, "--ro-bind", "/home/tester/.local/bin", "/home/tester/.local/bin") {
+	if !testutil.HasSeq(args, "--ro-bind", "/home/tester/.local/bin", "/home/tester/.local/bin") {
 		t.Errorf("expected an allowlist ro-bind for the existing path, got %v", args)
 	}
 	// A missing path must be skipped, not passed to bwrap: bwrap aborts the run
 	// when a bind source does not exist, and a shared profile is expected to
 	// list toolchain paths that only some machines have.
-	if hasSeq(args, "--ro-bind", "/home/tester/.nvm", "/home/tester/.nvm") {
+	if testutil.HasSeq(args, "--ro-bind", "/home/tester/.nvm", "/home/tester/.nvm") {
 		t.Errorf("unexpected ro-bind for a path missing on the host, got %v", args)
 	}
 }
@@ -94,7 +95,7 @@ func TestBuild_homeIsolated_allowlistNotEmittedInHostRO(t *testing.T) {
 		HomeAllow:  []string{"/home/tester/.local/bin"},
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
-	if hasSeq(args, "--ro-bind", "/home/tester/.local/bin", "/home/tester/.local/bin") {
+	if testutil.HasSeq(args, "--ro-bind", "/home/tester/.local/bin", "/home/tester/.local/bin") {
 		t.Errorf("home_allow must be inert outside isolated mode, got %v", args)
 	}
 }
@@ -114,15 +115,15 @@ func TestBuild_homeIsolated_skipsHomeSensitiveHiding(t *testing.T) {
 		"/home/tester/.gnupg",
 		"/home/tester/.aws",
 	} {
-		if hasSeq(args, "--tmpfs", path) {
+		if testutil.HasSeq(args, "--tmpfs", path) {
 			t.Errorf("unexpected hide tmpfs for %s inside an isolated home, got %v", path, args)
 		}
 	}
-	if hasSeq(args, "--bind", "/dev/null", "/home/tester/.netrc") {
+	if testutil.HasSeq(args, "--bind", "/dev/null", "/home/tester/.netrc") {
 		t.Errorf("unexpected /dev/null bind inside an isolated home, got %v", args)
 	}
 	// Resources outside the home are still hidden: only $HOME inverts.
-	if !hasSeq(args, "--bind", "/dev/null", "/var/run/docker.sock") {
+	if !testutil.HasSeq(args, "--bind", "/dev/null", "/var/run/docker.sock") {
 		t.Errorf("expected the docker socket to stay hidden, got %v", args)
 	}
 }
@@ -141,16 +142,16 @@ func TestBuild_homeIsolated_hidesSecretsCarriedBackByAMount(t *testing.T) {
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
 
-	if !hasSeq(args, "--bind", "/dev/null", "/home/tester/.cargo/credentials") {
+	if !testutil.HasSeq(args, "--bind", "/dev/null", "/home/tester/.cargo/credentials") {
 		t.Errorf("a secret carried back by a mount must still be hidden, got %v", args)
 	}
 	// Same for an allowlist entry: [sandbox] allow stays the only switch that
 	// declassifies a sensitive resource, in both home modes.
-	if !hasSeq(args, "--tmpfs", "/home/tester/.ssh") {
+	if !testutil.HasSeq(args, "--tmpfs", "/home/tester/.ssh") {
 		t.Errorf("home_allow must not silently declassify ssh keys, got %v", args)
 	}
 	// Nothing re-exposes ~/.aws, so no phantom empty directory is created.
-	if hasSeq(args, "--tmpfs", "/home/tester/.aws") {
+	if testutil.HasSeq(args, "--tmpfs", "/home/tester/.aws") {
 		t.Errorf("unexpected hide mount for a path nothing re-exposes, got %v", args)
 	}
 }
@@ -164,10 +165,10 @@ func TestBuild_homeIsolated_allowKeyDeclassifiesReexposedSecret(t *testing.T) {
 		Allow:      []string{"ssh-keys"},
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 	})
-	if hasSeq(args, "--tmpfs", "/home/tester/.ssh") {
+	if testutil.HasSeq(args, "--tmpfs", "/home/tester/.ssh") {
 		t.Errorf("ssh-keys in allow must keep the allowlisted directory visible, got %v", args)
 	}
-	if !hasSeq(args, "--ro-bind", "/home/tester/.ssh", "/home/tester/.ssh") {
+	if !testutil.HasSeq(args, "--ro-bind", "/home/tester/.ssh", "/home/tester/.ssh") {
 		t.Errorf("expected the allowlist bind for the declassified path, got %v", args)
 	}
 }
@@ -187,6 +188,7 @@ func TestBuild_homeIsolated_rejectsUnsafeHome(t *testing.T) {
 }
 
 func TestIsUnderHome(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		home, path string
 		want       bool

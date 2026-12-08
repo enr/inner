@@ -8,13 +8,14 @@ import (
 	"testing"
 
 	"github.com/enr/inner/internal/config"
+	"github.com/enr/inner/internal/testutil"
 )
 
 func TestRunSandbox_isolatedHome_refusesWorkdirCoveringHome(t *testing.T) {
 	app, dir := newRunTestApp(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	minimalProfile(t, dir, "agent", `
+	testutil.WriteProfile(t, dir, "agent", `
 [sandbox]
 home = "isolated"
 
@@ -39,7 +40,7 @@ func TestRunSandbox_hostROHome_workdirCoveringHomeStillWarnsOnly(t *testing.T) {
 	app, dir := newRunTestApp(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	minimalProfile(t, dir, "shellish", `
+	testutil.WriteProfile(t, dir, "shellish", `
 [entrypoint]
 cmd = "sh"
 interactive = false
@@ -62,7 +63,7 @@ func TestRunSandbox_dryRun_showsHomeModeAndAllowlist(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(home, ".local", "bin"), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	minimalProfile(t, dir, "agent", `
+	testutil.WriteProfile(t, dir, "agent", `
 [sandbox]
 home       = "isolated"
 home_allow = ["~/.local/bin", "~/.nvm"]
@@ -90,7 +91,7 @@ interactive = false
 
 func TestRunSandbox_dryRun_showsHostROByDefault(t *testing.T) {
 	app, dir := newRunTestApp(t)
-	minimalProfile(t, dir, "plain", `
+	testutil.WriteProfile(t, dir, "plain", `
 [entrypoint]
 cmd = "sh"
 interactive = false

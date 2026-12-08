@@ -11,6 +11,7 @@ import (
 
 	"github.com/enr/inner/internal/config"
 	"github.com/enr/inner/internal/isolator"
+	"github.com/enr/inner/internal/testutil"
 )
 
 func TestLookupBoolEnv(t *testing.T) {
@@ -177,8 +178,8 @@ func TestRunVerifyInside_json(t *testing.T) {
 // configured default_profile — not a profile literally named "default".
 func TestRunVerifyOutside_usesTheConfiguredDefaultProfile(t *testing.T) {
 	a, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "config.toml"), `default_profile = "mine"`+"\n")
-	writeTestFile(t, filepath.Join(dir, "profiles", "mine.toml"), "schema_version = \"1\"\n[entrypoint]\ncmd = \"true\"\n")
+	testutil.WriteText(t, filepath.Join(dir, "config.toml"), `default_profile = "mine"`+"\n")
+	testutil.WriteProfile(t, dir, "mine", "schema_version = \"1\"\n[entrypoint]\ncmd = \"true\"\n")
 	stop := errors.New("isolator reached")
 	a.isolatorFn = func() (isolator.Isolator, error) { return nil, stop }
 

@@ -15,28 +15,8 @@ import (
 	"time"
 
 	"github.com/enr/inner/internal/config"
+	"github.com/enr/inner/internal/testutil"
 )
-
-// TestMain redirects applyClaude warnings (e.g. "claude not found in PATH") to
-// io.Discard so expected warnings do not pollute test output, and zeroes the
-// autoConfirm delay so tests that exercise that path don't sleep for 1 second.
-func TestMain(m *testing.M) {
-	claudeWarningWriter = io.Discard
-	claudeAutoConfirmDelay = 0
-	// A developer machine may have xdg-dbus-proxy installed: keep the tests
-	// that exercise the unfiltered passthrough independent of it. The proxy
-	// path has its own tests, which install a fake proxy explicitly.
-	dbusProxyLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
-	// Likewise the kernel's Landlock support: without this, every test that
-	// prepares a network_mode = "full" sandbox would see a different
-	// entrypoint on a 6.12+ kernel than on the CI runner. cmd_scope_test.go
-	// sets it explicitly.
-	landlockABI = func() int { return 0 }
-	if os.Getenv(fakeDBusProxyEnv) != "" {
-		os.Exit(fakeDBusProxyMain())
-	}
-	os.Exit(m.Run())
-}
 
 // testbinDir returns the absolute path to cmd/inner/testbin, which contains
 // shim scripts for testing subprocess-dependent functions.
@@ -96,7 +76,8 @@ func TestPrepareClaude_copiesCredentials(t *testing.T) {
 
 func TestPrepareClaude_expiredToken_camelCase_ms(t *testing.T) {
 	src := t.TempDir()
-	expiredAt := (time.Now().Unix() - 3600) * 1000 // one hour ago, in ms (Claude Code format)
+	withClock(t, fixedNow)
+	expiredAt := (fixedNow.Unix() - 3600) * 1000 // one hour ago, in ms (Claude Code format)
 	makeClaudeHome(t, src, map[string]string{
 		".credentials.json": fmt.Sprintf(`{"expiresAt":%d}`, expiredAt),
 	})
@@ -113,7 +94,8 @@ func TestPrepareClaude_expiredToken_camelCase_ms(t *testing.T) {
 
 func TestPrepareClaude_freshToken_camelCase_ms(t *testing.T) {
 	src := t.TempDir()
-	freshAt := (time.Now().Unix() + 3600) * 1000 // one hour from now, in ms
+	withClock(t, fixedNow)
+	freshAt := (fixedNow.Unix() + 3600) * 1000 // one hour from now, in ms
 	makeClaudeHome(t, src, map[string]string{
 		".credentials.json": fmt.Sprintf(`{"expiresAt":%d}`, freshAt),
 	})
@@ -127,7 +109,8 @@ func TestPrepareClaude_freshToken_camelCase_ms(t *testing.T) {
 
 func TestPrepareClaude_expiredToken_snakeCase_seconds(t *testing.T) {
 	src := t.TempDir()
-	expiredAt := time.Now().Unix() - 3600 // one hour ago, in seconds
+	withClock(t, fixedNow)
+	expiredAt := fixedNow.Unix() - 3600 // one hour ago, in seconds
 	makeClaudeHome(t, src, map[string]string{
 		".credentials.json": fmt.Sprintf(`{"expires_at":%d}`, expiredAt),
 	})
@@ -144,7 +127,8 @@ func TestPrepareClaude_expiredToken_snakeCase_seconds(t *testing.T) {
 
 func TestPrepareClaude_nestedExpiresAt_expired(t *testing.T) {
 	src := t.TempDir()
-	expiredAt := time.Now().Unix() - 3600
+	withClock(t, fixedNow)
+	expiredAt := fixedNow.Unix() - 3600
 	makeClaudeHome(t, src, map[string]string{
 		".credentials.json": fmt.Sprintf(`{"oauth_token":{"expires_at":%d}}`, expiredAt),
 	})
@@ -628,7 +612,7 @@ func TestPrepareClaudeMessaging_noopIfSocketPathAlreadySet(t *testing.T) {
 // ── applyClaude ───────────────────────────────────────────────────────────────
 
 func TestApplyClaude_injectsMount(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 	claudeDir := filepath.Join(fakeHome, ".claude")
 	makeClaudeHome(t, claudeDir, map[string]string{
 		".credentials.json": `{}`,
@@ -658,7 +642,7 @@ func TestApplyClaude_injectsMount(t *testing.T) {
 }
 
 func TestApplyClaude_claudeJsonMountedAsCopy(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 	claudeDir := filepath.Join(fakeHome, ".claude")
 	makeClaudeHome(t, claudeDir, map[string]string{
 		".credentials.json": `{}`,
@@ -783,20 +767,23 @@ func TestUnlockClaudeCredentials_runsOutsideTheProject(t *testing.T) {
 	}
 }
 
+// writeCredsJSON writes a credentials file with content in a per-test
+// directory and returns its path.
+func writeCredsJSON(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), ".credentials.json")
+	testutil.WriteFile(t, path, []byte(content), 0o600)
+	return path
+}
+
 // ── formatTokenExpiry ─────────────────────────────────────────────────────────
 
 func TestFormatTokenExpiry_claudeAiOauth(t *testing.T) {
-	f, err := os.CreateTemp("", "creds-*.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.Remove(f.Name())
 	// Real-world format: expiresAt in ms under "claudeAiOauth" key.
 	expMs := int64(1775866433090) // 2026-04-11 02:13:53 UTC
-	fmt.Fprintf(f, `{"claudeAiOauth":{"accessToken":"sk-xxx","expiresAt":%d}}`, expMs)
-	f.Close()
+	path := writeCredsJSON(t, fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"sk-xxx","expiresAt":%d}}`, expMs))
 
-	got := formatTokenExpiry(f.Name())
+	got := formatTokenExpiry(path)
 	if got == "" {
 		t.Fatal("expected non-empty expiry string, got empty")
 	}
@@ -813,15 +800,9 @@ func TestFormatTokenExpiry_missingFile(t *testing.T) {
 }
 
 func TestFormatTokenExpiry_noExpiryField(t *testing.T) {
-	f, err := os.CreateTemp("", "creds-*.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.Remove(f.Name())
-	fmt.Fprint(f, `{"accessToken":"abc"}`)
-	f.Close()
+	path := writeCredsJSON(t, `{"accessToken":"abc"}`)
 
-	got := formatTokenExpiry(f.Name())
+	got := formatTokenExpiry(path)
 	if got != "" {
 		t.Errorf("expected empty string when no expiry field, got: %q", got)
 	}
@@ -830,33 +811,21 @@ func TestFormatTokenExpiry_noExpiryField(t *testing.T) {
 // ── claudeTokenExpiresWithin ──────────────────────────────────────────────────
 
 func TestClaudeTokenExpiresWithin_tokenExpiresSoon_returnsTrue(t *testing.T) {
-	f, err := os.CreateTemp("", "creds-*.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.Remove(f.Name())
-	// Token expires in 10 minutes from now.
-	expiresAt := (time.Now().Add(10 * time.Minute).Unix()) * 1000
-	fmt.Fprintf(f, `{"claudeAiOauth":{"expiresAt":%d}}`, expiresAt)
-	f.Close()
+	withClock(t, fixedNow)
+	expiresAt := fixedNow.Add(10*time.Minute).Unix() * 1000 // in 10 minutes, in ms
+	path := writeCredsJSON(t, fmt.Sprintf(`{"claudeAiOauth":{"expiresAt":%d}}`, expiresAt))
 
-	if !claudeTokenExpiresWithin(f.Name(), 30*time.Minute) {
+	if !claudeTokenExpiresWithin(path, 30*time.Minute) {
 		t.Error("expected true: token expires in 10 min, threshold is 30 min")
 	}
 }
 
 func TestClaudeTokenExpiresWithin_tokenFresh_returnsFalse(t *testing.T) {
-	f, err := os.CreateTemp("", "creds-*.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.Remove(f.Name())
-	// Token expires in 2 hours from now.
-	expiresAt := (time.Now().Add(2 * time.Hour).Unix()) * 1000
-	fmt.Fprintf(f, `{"claudeAiOauth":{"expiresAt":%d}}`, expiresAt)
-	f.Close()
+	withClock(t, fixedNow)
+	expiresAt := fixedNow.Add(2*time.Hour).Unix() * 1000 // in 2 hours, in ms
+	path := writeCredsJSON(t, fmt.Sprintf(`{"claudeAiOauth":{"expiresAt":%d}}`, expiresAt))
 
-	if claudeTokenExpiresWithin(f.Name(), 30*time.Minute) {
+	if claudeTokenExpiresWithin(path, 30*time.Minute) {
 		t.Error("expected false: token expires in 2h, threshold is 30 min")
 	}
 }
@@ -868,15 +837,9 @@ func TestClaudeTokenExpiresWithin_missingFile_returnsFalse(t *testing.T) {
 }
 
 func TestClaudeTokenExpiresWithin_noExpiryField_returnsFalse(t *testing.T) {
-	f, err := os.CreateTemp("", "creds-*.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.Remove(f.Name())
-	fmt.Fprint(f, `{"accessToken":"abc"}`)
-	f.Close()
+	path := writeCredsJSON(t, `{"accessToken":"abc"}`)
 
-	if claudeTokenExpiresWithin(f.Name(), 30*time.Minute) {
+	if claudeTokenExpiresWithin(path, 30*time.Minute) {
 		t.Error("expected false when no expiry field")
 	}
 }
@@ -884,7 +847,7 @@ func TestClaudeTokenExpiresWithin_noExpiryField_returnsFalse(t *testing.T) {
 // ── applyClaude: D-Bus env var passthrough ────────────────────────────────────
 
 func TestApplyClaude_inheritsDBusSessionBusAddress(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 	claudeDir := filepath.Join(fakeHome, ".claude")
 	makeClaudeHome(t, claudeDir, map[string]string{
 		".credentials.json": `{}`,
@@ -913,7 +876,7 @@ func TestApplyClaude_inheritsDBusSessionBusAddress(t *testing.T) {
 }
 
 func TestApplyClaude_noDBusEnvVar_doesNotInherit(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 	claudeDir := filepath.Join(fakeHome, ".claude")
 	makeClaudeHome(t, claudeDir, map[string]string{
 		".credentials.json": `{}`,
@@ -937,10 +900,11 @@ func TestApplyClaude_noDBusEnvVar_doesNotInherit(t *testing.T) {
 // ── applyClaude: near-expiry warning ─────────────────────────────────────────
 
 func TestApplyClaude_nearExpiryToken_printsWarning(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 	claudeDir := filepath.Join(fakeHome, ".claude")
 	// Token expires in 10 minutes — within the 30-minute near-expiry threshold.
-	expiresAt := (time.Now().Add(10 * time.Minute).Unix()) * 1000
+	withClock(t, fixedNow)
+	expiresAt := (fixedNow.Add(10 * time.Minute).Unix()) * 1000
 	makeClaudeHome(t, claudeDir, map[string]string{
 		".credentials.json": fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"tok","expiresAt":%d}}`, expiresAt),
 	})
@@ -1057,7 +1021,7 @@ func TestDbusSocketPath(t *testing.T) {
 }
 
 func TestApplyClaude_bindsDbusSocket(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 	makeClaudeHome(t, filepath.Join(fakeHome, ".claude"), map[string]string{
 		".credentials.json": `{}`,
 	})
@@ -1099,7 +1063,7 @@ func TestApplyClaude_bindsDbusSocket(t *testing.T) {
 }
 
 func TestApplyClaude_noDbusBindWhenSocketMissing(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 	makeClaudeHome(t, filepath.Join(fakeHome, ".claude"), map[string]string{
 		".credentials.json": `{}`,
 	})
@@ -1190,7 +1154,7 @@ func TestCopyDir_recreatesSymlinkWithoutReadingIt(t *testing.T) {
 // agent-credentials rule; the claude capability, whose copy carries the token
 // on purpose, must exempt it or the agent would start logged out.
 func TestApplyClaude_exemptsItsTokenFromHiding(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 	claudeDir := filepath.Join(fakeHome, ".claude")
 	makeClaudeHome(t, claudeDir, map[string]string{".credentials.json": `{}`})
 

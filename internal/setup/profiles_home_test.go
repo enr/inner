@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/enr/inner/internal/config"
+	"github.com/enr/inner/internal/testutil"
 )
 
 // loadEmbeddedProfiles installs the built-in profiles into a temp directory and
@@ -41,6 +42,7 @@ func loadEmbeddedProfiles(t *testing.T) map[string]*config.Profile {
 // the denylist model, where everything under $HOME that the hide list does not
 // know about stays readable.
 func TestDefaultProfiles_agentProfilesIsolateHome(t *testing.T) {
+	t.Parallel()
 	for name, p := range loadEmbeddedProfiles(t) {
 		if len(p.Capabilities) == 0 {
 			continue // not an agent profile
@@ -62,6 +64,7 @@ func TestDefaultProfiles_agentProfilesIsolateHome(t *testing.T) {
 }
 
 func TestDefaultProfiles_homeModesAreValid(t *testing.T) {
+	t.Parallel()
 	for name, p := range loadEmbeddedProfiles(t) {
 		if p.Sandbox.Home == "" {
 			continue
@@ -73,7 +76,7 @@ func TestDefaultProfiles_homeModesAreValid(t *testing.T) {
 }
 
 func TestDefaultProfiles_homeAllowStaysInsideHome(t *testing.T) {
-	home := withTempHome(t)
+	home := testutil.TempHome(t)
 	home = filepath.Clean(home)
 	for name, p := range loadEmbeddedProfiles(t) {
 		for _, entry := range p.Sandbox.HomeAllow {

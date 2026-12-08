@@ -9,18 +9,10 @@ import (
 	"testing"
 
 	"github.com/enr/inner/internal/config"
+	"github.com/enr/inner/internal/testutil"
 )
 
 // ── helpers ───────────────────────────────────────────────────────────────────
-
-// makeFakeHome creates a temp directory and sets HOME to it for the duration of
-// the test. Returns the absolute path of the fake home.
-func makeFakeHome(t *testing.T) string {
-	t.Helper()
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	return home
-}
 
 // buildRCAndApply loads a named profile from app.loader, builds a RunConfig,
 // applies all capability transformations, and returns the final RunConfig plus
@@ -66,7 +58,7 @@ interactive = true
 // capability pipeline the RunConfig contains a mount whose Dest is ~/.claude and
 // whose Src is a sandboxed temporary directory (not the real ~/.claude).
 func TestPipeline_ClaudeProfile_MountDestIsClaudeHome(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 
 	claudeDir := filepath.Join(fakeHome, ".claude")
 	makeClaudeHome(t, claudeDir, map[string]string{
@@ -74,7 +66,7 @@ func TestPipeline_ClaudeProfile_MountDestIsClaudeHome(t *testing.T) {
 	})
 
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "claude-interactive.toml"), profileWithClaudeMount)
+	testutil.WriteProfile(t, dir, "claude-interactive", profileWithClaudeMount)
 
 	rc, cleanup := buildRCAndApply(t, app, "claude-interactive")
 	defer cleanup()
@@ -91,7 +83,7 @@ func TestPipeline_ClaudeProfile_MountDestIsClaudeHome(t *testing.T) {
 // TestPipeline_ClaudeProfile_CredentialsCopiedToSandbox verifies that
 // .credentials.json is present in the sandboxed directory after the pipeline.
 func TestPipeline_ClaudeProfile_CredentialsCopiedToSandbox(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 
 	claudeDir := filepath.Join(fakeHome, ".claude")
 	makeClaudeHome(t, claudeDir, map[string]string{
@@ -99,7 +91,7 @@ func TestPipeline_ClaudeProfile_CredentialsCopiedToSandbox(t *testing.T) {
 	})
 
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "claude-interactive.toml"), profileWithClaudeMount)
+	testutil.WriteProfile(t, dir, "claude-interactive", profileWithClaudeMount)
 
 	rc, cleanup := buildRCAndApply(t, app, "claude-interactive")
 	defer cleanup()
@@ -122,7 +114,7 @@ func TestPipeline_ClaudeProfile_CredentialsCopiedToSandbox(t *testing.T) {
 // ~/.claude.json exists on the host, the pipeline injects an additional mount
 // for it backed by a temporary copy (not the real file).
 func TestPipeline_ClaudeProfile_ClaudeJsonMountInjected(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 
 	claudeDir := filepath.Join(fakeHome, ".claude")
 	makeClaudeHome(t, claudeDir, map[string]string{
@@ -135,7 +127,7 @@ func TestPipeline_ClaudeProfile_ClaudeJsonMountInjected(t *testing.T) {
 	}
 
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "claude-interactive.toml"), profileWithClaudeMount)
+	testutil.WriteProfile(t, dir, "claude-interactive", profileWithClaudeMount)
 
 	rc, cleanup := buildRCAndApply(t, app, "claude-interactive")
 	defer cleanup()
@@ -161,7 +153,7 @@ func TestPipeline_ClaudeProfile_ClaudeJsonMountInjected(t *testing.T) {
 // pipeline sandboxes ~/.gemini: the final mount has Dest=~/.gemini and a
 // temporary Src that contains the copied settings.json.
 func TestPipeline_GeminiProfile_MountDestIsGeminiHome(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 
 	geminiDir := filepath.Join(fakeHome, ".gemini")
 	if err := os.MkdirAll(geminiDir, 0o755); err != nil {
@@ -172,7 +164,7 @@ func TestPipeline_GeminiProfile_MountDestIsGeminiHome(t *testing.T) {
 	}
 
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "gemini-interactive.toml"), `
+	testutil.WriteProfile(t, dir, "gemini-interactive", `
 schema_version = "1"
 name           = "gemini-interactive"
 capabilities   = ["gemini"]
@@ -200,7 +192,7 @@ cmd = "gemini"
 // TestPipeline_CursorProfile_HasBothCursorMounts verifies that both ~/.cursor
 // and ~/.config/cursor are sandboxed by the pipeline.
 func TestPipeline_CursorProfile_HasBothCursorMounts(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 	t.Setenv("XDG_CONFIG_HOME", "") // ensure cursorConfigDir() falls back to ~/.config
 
 	cursorDir := filepath.Join(fakeHome, ".cursor")
@@ -220,7 +212,7 @@ func TestPipeline_CursorProfile_HasBothCursorMounts(t *testing.T) {
 	}
 
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "cursor-interactive.toml"), `
+	testutil.WriteProfile(t, dir, "cursor-interactive", `
 schema_version = "1"
 name           = "cursor-interactive"
 capabilities   = ["cursor"]
@@ -258,7 +250,7 @@ cmd = "cursor-agent"
 // ~/.config/opencode and ~/.local/share/opencode are sandboxed by the pipeline,
 // with the user config and auth token copied into throwaway temp dirs.
 func TestPipeline_OpencodeProfile_HasBothOpencodeMounts(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 	t.Setenv("XDG_CONFIG_HOME", "") // fall back to ~/.config
 	t.Setenv("XDG_DATA_HOME", "")   // fall back to ~/.local/share
 
@@ -286,7 +278,7 @@ func TestPipeline_OpencodeProfile_HasBothOpencodeMounts(t *testing.T) {
 	}
 
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "opencode.toml"), `
+	testutil.WriteProfile(t, dir, "opencode", `
 schema_version = "1"
 name           = "opencode"
 capabilities   = ["opencode"]
@@ -331,7 +323,7 @@ cmd = "opencode"
 // auth.json is not fatal: OpenCode also supports env-var provider keys, so the
 // pipeline must still produce both mounts.
 func TestPipeline_OpencodeProfile_NoAuthStillSucceeds(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("XDG_DATA_HOME", "")
 
@@ -340,7 +332,7 @@ func TestPipeline_OpencodeProfile_NoAuthStillSucceeds(t *testing.T) {
 	dataDir := filepath.Join(fakeHome, ".local", "share", "opencode")
 
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "opencode.toml"), `
+	testutil.WriteProfile(t, dir, "opencode", `
 schema_version = "1"
 name           = "opencode"
 capabilities   = ["opencode"]
@@ -387,7 +379,7 @@ func TestApplyCapabilities_noopForIrrelevantMounts(t *testing.T) {
 // TestApplyCapabilities_claudeFails_returnsError verifies that when applyClaude
 // fails (missing .credentials.json), applyCapabilities propagates the error.
 func TestApplyCapabilities_claudeFails_returnsError(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 
 	// ~/.claude dir exists but has no .credentials.json → prepareClaude fails.
 	claudeDir := filepath.Join(fakeHome, ".claude")
@@ -422,7 +414,7 @@ func countTmpDirsByPrefix(prefix string) int {
 // capability (cursor) fails, the cleanup for an already-succeeded capability
 // (claude) is executed — no inner-claude-* tmp dir is left on disk.
 func TestApplyCapabilities_cursorFails_claudeCleanedUp(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 	t.Setenv("XDG_CONFIG_HOME", "") // pin cursorConfigDir to ~/.config/cursor
 
 	// Valid claude setup: applyClaude will succeed and create a tmp dir.
@@ -458,7 +450,7 @@ func TestApplyCapabilities_cursorFails_claudeCleanedUp(t *testing.T) {
 // TestApplyCapabilities_cleanupRemovesAllTmpDirs verifies that the combined
 // cleanup returned on success removes all tmp dirs created by the capabilities.
 func TestApplyCapabilities_cleanupRemovesAllTmpDirs(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 	t.Setenv("XDG_CONFIG_HOME", "")
 
 	claudeDir := filepath.Join(fakeHome, ".claude")
@@ -496,14 +488,14 @@ func TestApplyCapabilities_cleanupRemovesAllTmpDirs(t *testing.T) {
 // pointing to the real host directory — not a sandboxed temporary clone.
 // This is the inner-dev contract: full ~/.claude access, no sandboxing.
 func TestPipeline_InnerDev_ClaudeMountIsRaw(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 	claudeDir := filepath.Join(fakeHome, ".claude")
 	if err := os.MkdirAll(claudeDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "inner-dev.toml"), `
+	testutil.WriteProfile(t, dir, "inner-dev", `
 schema_version = "1"
 name = "inner-dev"
 
@@ -531,7 +523,7 @@ cmd = "claude"
 // extending claude-interactive inherits the claude mount transformation even
 // though it does not declare the mount directly.
 func TestPipeline_ClaudeContainers_InheritsClaudeMount(t *testing.T) {
-	fakeHome := makeFakeHome(t)
+	fakeHome := testutil.TempHome(t)
 
 	claudeDir := filepath.Join(fakeHome, ".claude")
 	makeClaudeHome(t, claudeDir, map[string]string{
@@ -539,8 +531,8 @@ func TestPipeline_ClaudeContainers_InheritsClaudeMount(t *testing.T) {
 	})
 
 	app, dir := newTestApp(t)
-	writeTestFile(t, filepath.Join(dir, "profiles", "claude-interactive.toml"), profileWithClaudeMount)
-	writeTestFile(t, filepath.Join(dir, "profiles", "claude-containers.toml"), `
+	testutil.WriteProfile(t, dir, "claude-interactive", profileWithClaudeMount)
+	testutil.WriteProfile(t, dir, "claude-containers", `
 schema_version = "1"
 name           = "claude-containers"
 extends        = "claude-interactive"
