@@ -921,8 +921,8 @@ func TestProfileInstallFromURL_http404(t *testing.T) {
 
 	app, _ := newTestApp(t)
 	err := app.profileInstallFromURL(&bytes.Buffer{}, srv.URL+"/missing.toml", "", false, "")
-	if err == nil {
-		t.Fatal("expected HTTP error, got nil")
+	if err == nil || !strings.Contains(err.Error(), "HTTP 404") {
+		t.Fatalf("err = %v, want an HTTP 404 error", err)
 	}
 }
 

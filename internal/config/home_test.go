@@ -7,6 +7,7 @@ import (
 )
 
 func TestBuild_homeMode_andAllowlist(t *testing.T) {
+	home := withTempHome(t)
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "profiles", "agent.toml"), `
 schema_version = "1"
@@ -32,13 +33,9 @@ cmd = "sh"
 	}
 	// ~ and $HOME are expanded; empty entries are dropped so they never reach
 	// bwrap as a bind of "".
-	if len(rc.HomeAllow) != 2 {
-		t.Fatalf("HomeAllow = %v, want 2 expanded entries", rc.HomeAllow)
-	}
-	for _, p := range rc.HomeAllow {
-		if !filepath.IsAbs(p) {
-			t.Errorf("HomeAllow entry %q is not absolute", p)
-		}
+	want := []string{filepath.Join(home, ".local/bin"), filepath.Join(home, ".nvm")}
+	if !slices.Equal(rc.HomeAllow, want) {
+		t.Fatalf("HomeAllow = %v, want %v", rc.HomeAllow, want)
 	}
 }
 

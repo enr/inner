@@ -2,6 +2,7 @@ package isolator
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/enr/inner/internal/config"
@@ -179,8 +180,8 @@ func TestBuild_homeIsolated_rejectsUnsafeHome(t *testing.T) {
 			HomeMode:   config.HomeIsolated,
 			Entrypoint: config.Entrypoint{Cmd: "sh"},
 		})
-		if err == nil {
-			t.Errorf("home %q: expected Build to refuse isolating this home directory", home)
+		if err == nil || !strings.Contains(err.Error(), "refusing to isolate home directory") {
+			t.Errorf("home %q: err = %v, want a refusal to isolate this home directory", home, err)
 		}
 	}
 }

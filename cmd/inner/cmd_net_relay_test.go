@@ -377,14 +377,15 @@ func TestRunNetRelay_openProxyConnectionDoesNotDelayExit(t *testing.T) {
 			ListenAddr: listen,
 			UnixPath:   sock,
 			Cmd:        "sleep",
-			Args:       []string{"0.5"},
+			Args:       []string{"2"},
 		})
 		done <- code
 	}()
 
 	// Open a connection through the relay while the child runs, and keep it.
+	// The child lives 2s so a slow runner still has time to connect.
 	var client net.Conn
-	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		if client, err = net.Dial("tcp", listen); err == nil {
 			break
 		}
@@ -402,7 +403,7 @@ func TestRunNetRelay_openProxyConnectionDoesNotDelayExit(t *testing.T) {
 		if code != 0 {
 			t.Errorf("exit code = %d, want 0", code)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("the relay is still waiting on a proxy connection after its child exited")
 	}
 }

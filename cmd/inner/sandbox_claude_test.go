@@ -2,8 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -176,6 +178,9 @@ func TestPrepareClaude_missingCredentials_returnsError(t *testing.T) {
 	if err == nil {
 		cleanup()
 		t.Fatal("expected error for missing .credentials.json")
+	}
+	if !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), ".credentials.json") {
+		t.Errorf("err = %v, want a not-exist error about .credentials.json", err)
 	}
 }
 

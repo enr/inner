@@ -86,7 +86,7 @@ func TestBuild_hideExempt(t *testing.T) {
 // A hidden file with a placeholder is covered by the placeholder, read-only;
 // without one it falls back to /dev/null.
 func TestBuild_hidePlaceholder(t *testing.T) {
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	settings := home + "/.m2/settings.xml"
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 

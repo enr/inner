@@ -2,7 +2,6 @@ package setup
 
 import (
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -74,10 +73,7 @@ func TestDefaultProfiles_homeModesAreValid(t *testing.T) {
 }
 
 func TestDefaultProfiles_homeAllowStaysInsideHome(t *testing.T) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Skip("no home directory on this machine")
-	}
+	home := withTempHome(t)
 	home = filepath.Clean(home)
 	for name, p := range loadEmbeddedProfiles(t) {
 		for _, entry := range p.Sandbox.HomeAllow {

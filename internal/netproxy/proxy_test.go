@@ -314,7 +314,9 @@ func TestServe_concurrencyCapRefusesRatherThanBlocking(t *testing.T) {
 	res := &fakeResolver{hosts: map[string][]net.IP{"allowed.example.com": {net.ParseIP("127.0.0.1")}}}
 	p, _ := newTestProxy(t, []string{"allowed.example.com"}, res)
 	p.MaxConns = 1
-	p.RequestTimeout = 2 * time.Second
+	// Long enough that the held slot is never freed by its request timeout
+	// while the loop below is still probing.
+	p.RequestTimeout = 30 * time.Second
 	addr := startProxy(t, p)
 
 	// Hold the single slot with a connection that never sends a request.
@@ -325,7 +327,7 @@ func TestServe_concurrencyCapRefusesRatherThanBlocking(t *testing.T) {
 	defer held.Close()
 
 	// Give the accept loop a moment to take the slot.
-	deadline := time.Now().Add(time.Second)
+	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		over, err := net.Dial("tcp", addr)
 		if err != nil {
@@ -406,7 +408,7 @@ func TestConnect_oneWayTrafficKeepsTunnelAlive(t *testing.T) {
 		// Read the whole upload, silently, then answer.
 		buf := make([]byte, 64)
 		total := 0
-		for total < 12 {
+		for total < 15 {
 			n, err := c.Read(buf)
 			if err != nil {
 				return
@@ -419,7 +421,7 @@ func TestConnect_oneWayTrafficKeepsTunnelAlive(t *testing.T) {
 
 	res := &fakeResolver{hosts: map[string][]net.IP{"allowed.example.com": {net.ParseIP("127.0.0.1")}}}
 	p, _ := newTestProxy(t, []string{fmt.Sprintf("allowed.example.com:%d", port)}, res)
-	p.IdleTimeout = 200 * time.Millisecond
+	p.IdleTimeout = time.Second
 	proxyAddr := startProxy(t, p)
 
 	conn, err := net.Dial("tcp", proxyAddr)
@@ -432,16 +434,17 @@ func TestConnect_oneWayTrafficKeepsTunnelAlive(t *testing.T) {
 		t.Fatalf("tunnel was not established: %q", status)
 	}
 
-	// 12 bytes over ~720ms: well past the 200ms idle timeout in total, never
-	// quiet for longer than 60ms.
-	for range 12 {
+	// 15 bytes over ~1.5s: past the 1s idle timeout in total, while never
+	// quiet for longer than 100ms (10x margin, so a loaded runner cannot
+	// stretch one pause into an idle period).
+	for range 15 {
 		if _, err := conn.Write([]byte("x")); err != nil {
 			t.Fatalf("upload cut short: %v", err)
 		}
-		time.Sleep(60 * time.Millisecond)
+		time.Sleep(100 * time.Millisecond)
 	}
 
-	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	reply := make([]byte, 2)
 	if _, err := io.ReadFull(conn, reply); err != nil || string(reply) != "OK" {
 		t.Errorf("reply = %q, err %v: the tunnel was torn down while the upload was flowing", reply, err)

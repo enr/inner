@@ -9,7 +9,7 @@ import (
 )
 
 func TestExpandPath(t *testing.T) {
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 
 	cases := []struct {
 		input string

@@ -74,8 +74,8 @@ timeout_seconds = 30
 func TestLoadProfile_notFound(t *testing.T) {
 	l := NewLoader(t.TempDir())
 	_, err := l.LoadProfile("nonexistent")
-	if err == nil {
-		t.Fatal("expected error for missing profile")
+	if !errors.Is(err, ErrProfileNotFound) {
+		t.Fatalf("err = %v, want ErrProfileNotFound", err)
 	}
 }
 
@@ -369,8 +369,8 @@ func TestLoadProfileFromPath_backfillName(t *testing.T) {
 func TestLoadProfileFromPath_notFound(t *testing.T) {
 	l := NewLoader(t.TempDir())
 	_, err := l.LoadProfileFromPath("/nonexistent/path/profile.toml")
-	if err == nil {
-		t.Fatal("expected error for missing file")
+	if !errors.Is(err, ErrProfileNotFound) {
+		t.Fatalf("err = %v, want ErrProfileNotFound", err)
 	}
 }
 
@@ -1595,22 +1595,29 @@ func TestLoadProfile_extends_traversal_bareNameDotDot(t *testing.T) {
 	// name is rejected at validation time.
 	l := NewLoader(dir)
 	_, err := l.LoadProfile("child")
-	if err == nil {
-		t.Fatal("extends with bare '..' should return an error")
+	if err == nil || !strings.Contains(err.Error(), `invalid extends value ".."`) {
+		t.Fatalf("err = %v, want an invalid-extends-value error", err)
 	}
 }
 
-func TestLoadProfile_extends_traversal_bareNameSlash(t *testing.T) {
-	// extends with a bare name containing "/" should be rejected.
+// A value containing "/" is a file path (docs: "extends resolution"), resolved
+// like any relative path against the working directory — never looked up as a
+// name in the profiles directory, even when a profile of that name exists.
+func TestLoadProfile_extends_pathLikeValue_resolvedAsFilePathNotAsName(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "secret.toml"), `name = "secret"`)
-	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `extends = "../secret"`)
-	// Without the fix resolveExtendsPath takes the path branch and ExpandPath
-	// returns dir/secret.toml — a file outside the profiles directory.
-	l := NewLoader(dir)
-	_, err := l.LoadProfile("child")
-	if err == nil {
-		t.Fatal("extends with traversal path must not load files outside the profiles dir")
+	work := t.TempDir()
+	t.Chdir(work)
+	writeFile(t, filepath.Join(work, "base.toml"), `description = "from-path"`)
+	writeFile(t, filepath.Join(dir, "profiles", "base.toml"), `description = "from-profiles-dir"`)
+	writeFile(t, filepath.Join(dir, "profiles", "child.toml"), `extends = "./base.toml"`)
+
+	p, err := NewLoader(dir).LoadProfile("child")
+
+	if err != nil {
+		t.Fatalf("LoadProfile: %v", err)
+	}
+	if p.Description != "from-path" {
+		t.Errorf("Description = %q, want %q (the file at ./base.toml)", p.Description, "from-path")
 	}
 }
 

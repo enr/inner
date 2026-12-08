@@ -1,7 +1,6 @@
 package profile
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -60,10 +59,7 @@ func TestValidate_homeAllow_withoutIsolatedWarns(t *testing.T) {
 }
 
 func TestValidate_homeAllow_wholeHomeIsAnError(t *testing.T) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Skip("no home directory on this machine")
-	}
+	home := withTempHome(t)
 	p := &config.Profile{
 		Sandbox: config.SandboxConfig{
 			Home:      config.HomeIsolated,
@@ -78,10 +74,7 @@ func TestValidate_homeAllow_wholeHomeIsAnError(t *testing.T) {
 }
 
 func TestValidate_homeAllow_sensitivePathWarns(t *testing.T) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Skip("no home directory on this machine")
-	}
+	home := withTempHome(t)
 	p := &config.Profile{
 		Sandbox: config.SandboxConfig{
 			Home:      config.HomeIsolated,
@@ -103,6 +96,7 @@ func TestValidate_homeAllow_sensitivePathWarns(t *testing.T) {
 }
 
 func TestValidate_homeAllow_outsideHomeWarns(t *testing.T) {
+	withTempHome(t)
 	p := &config.Profile{
 		Sandbox: config.SandboxConfig{
 			Home:      config.HomeIsolated,
@@ -117,10 +111,7 @@ func TestValidate_homeAllow_outsideHomeWarns(t *testing.T) {
 }
 
 func TestValidate_isolatedHome_mountDestNeedNotExist(t *testing.T) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Skip("no home directory on this machine")
-	}
+	home := withTempHome(t)
 	src := t.TempDir()
 	// bwrap creates this mount point inside the home tmpfs, so requiring it on
 	// the host would reject a perfectly valid profile.

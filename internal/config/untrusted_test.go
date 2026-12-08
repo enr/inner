@@ -22,7 +22,7 @@ func writeUntrustedProfile(t *testing.T, body string) (*Loader, string) {
 // secrets through $VAR expansion, and choosing host-side paths.
 func TestBuildUntrusted_refusesHostSideChoices(t *testing.T) {
 	t.Setenv("INNER_TEST_SECRET", "s3cret")
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	l, path := writeUntrustedProfile(t, `
 [sandbox]
 clipboard = true

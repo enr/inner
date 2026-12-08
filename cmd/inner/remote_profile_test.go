@@ -457,7 +457,7 @@ cmd = "/bin/sh"
 }
 
 func TestRelocatedSensitivePath(t *testing.T) {
-	home, _ := os.UserHomeDir()
+	home := makeFakeHome(t)
 	cases := []struct {
 		name string
 		m    config.Mount

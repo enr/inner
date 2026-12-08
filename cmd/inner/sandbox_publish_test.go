@@ -216,8 +216,8 @@ func TestPrepareSandbox_verifyDoesNotPublish(t *testing.T) {
 
 func TestRunNetRelay_invalidPublishSpecIsFatal(t *testing.T) {
 	_, err := runNetRelay(io.Discard, netRelayOptions{Publish: []string{"no-equals"}, Cmd: "true"})
-	if err == nil {
-		t.Fatal("a malformed --publish must stop the relay before the child starts")
+	if err == nil || !strings.Contains(err.Error(), `invalid --publish "no-equals"`) {
+		t.Fatalf("err = %v: a malformed --publish must stop the relay, naming the bad spec", err)
 	}
 }
 

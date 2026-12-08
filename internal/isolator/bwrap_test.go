@@ -834,7 +834,7 @@ func TestBuild_sensitiveHidden_byDefault(t *testing.T) {
 }
 
 func TestBuild_sshKeys_hiddenByDefault(t *testing.T) {
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
@@ -846,7 +846,7 @@ func TestBuild_sshKeys_hiddenByDefault(t *testing.T) {
 }
 
 func TestBuild_sshKeys_allowedNotHidden(t *testing.T) {
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Allow:      []string{"ssh-keys"},
@@ -949,7 +949,7 @@ func TestBuild_hideSkipsSymlinkToAllowedResource(t *testing.T) {
 }
 
 func TestBuild_netrc_hiddenByDefault(t *testing.T) {
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
@@ -961,7 +961,7 @@ func TestBuild_netrc_hiddenByDefault(t *testing.T) {
 }
 
 func TestBuild_cloudCredentials_hiddenByDefault(t *testing.T) {
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
@@ -1000,7 +1000,7 @@ func TestBuild_cloudCredentials_hiddenByDefault(t *testing.T) {
 }
 
 func TestBuild_cloudCredentials_allowedNotHidden(t *testing.T) {
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 
 	cases := []struct {
@@ -1060,7 +1060,7 @@ func TestBuild_brokenSymlink_failsClosed(t *testing.T) {
 	// A sensitive path that exists as a broken symlink: Lstat succeeds but
 	// EvalSymlinks fails. Before the fix, Build silently used the unresolved
 	// path, causing bwrap to skip the mount and leave the path readable.
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	sshPath := filepath.Join(home, ".ssh")
 	iso := testIsolator(runtime.RuntimeInfo{})
 	iso.statFn = func(p string) (os.FileInfo, error) {
@@ -1086,7 +1086,7 @@ func TestBuild_brokenSymlink_failsClosed(t *testing.T) {
 // exist; every other path is absent.
 func danglingSSHIsolator(t *testing.T, target string) (*BwrapIsolator, string, *strings.Builder) {
 	t.Helper()
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	sshPath := filepath.Join(home, ".ssh")
 	iso := testIsolator(runtime.RuntimeInfo{})
 	iso.statFn = func(p string) (os.FileInfo, error) {
@@ -1145,13 +1145,13 @@ func TestBuild_danglingSymlink_relativeTarget(t *testing.T) {
 		Entrypoint: config.Entrypoint{Cmd: "sh"},
 		Mounts:     []config.Mount{{Src: project, Dest: project, Mode: "rw"}},
 	})
-	if err == nil {
-		t.Error("a relative dangling target inside a writable mount must fail closed, got nil")
+	if err == nil || !strings.Contains(err.Error(), "writable mount") {
+		t.Errorf("a relative dangling target inside a writable mount must fail closed, got %v", err)
 	}
 }
 
 func TestBuild_partialAllow(t *testing.T) {
-	home, _ := os.UserHomeDir()
+	home := withTempHome(t)
 	iso := testIsolatorAllExist(runtime.RuntimeInfo{})
 	args := cmdArgs(t, iso, config.RunConfig{
 		Allow:      []string{"ssh-keys"}, // only ssh-keys allowed

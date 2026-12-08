@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -398,8 +400,8 @@ func TestApplyCapabilities_claudeFails_returnsError(t *testing.T) {
 	}
 
 	_, err := applyCapabilities(rc)
-	if err == nil {
-		t.Fatal("expected error when .credentials.json is missing, got nil")
+	if !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), `capability "claude"`) {
+		t.Fatalf("err = %v, want a not-exist error from capability \"claude\"", err)
 	}
 }
 
@@ -442,8 +444,8 @@ func TestApplyCapabilities_cursorFails_claudeCleanedUp(t *testing.T) {
 	}
 
 	_, err := applyCapabilities(rc)
-	if err == nil {
-		t.Fatal("expected error when cursor auth.json is missing, got nil")
+	if !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "auth.json") {
+		t.Fatalf("err = %v, want a not-exist error about cursor's auth.json", err)
 	}
 
 	afterClaude := countTmpDirsByPrefix("inner-claude-")

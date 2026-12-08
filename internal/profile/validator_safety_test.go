@@ -19,9 +19,7 @@ func baseProfile() *config.Profile {
 // ── allow keys neutralised by an isolated home ────────────────────────────────
 
 func TestValidate_allowKeyNeutralisedByIsolatedHome(t *testing.T) {
-	if _, err := os.UserHomeDir(); err != nil {
-		t.Skip("no home directory on this machine")
-	}
+	withTempHome(t)
 	p := baseProfile()
 	p.Sandbox.Home = config.HomeIsolated
 	p.Sandbox.Allow = []string{"ssh-keys"}
@@ -36,10 +34,7 @@ func TestValidate_allowKeyNeutralisedByIsolatedHome(t *testing.T) {
 }
 
 func TestValidate_allowKeyReexposedByHomeAllow_noWarning(t *testing.T) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Skip("no home directory on this machine")
-	}
+	home := withTempHome(t)
 	p := baseProfile()
 	p.Sandbox.Home = config.HomeIsolated
 	p.Sandbox.Allow = []string{"ssh-keys"}
@@ -206,10 +201,7 @@ func TestValidate_mountTmpfsOverSystemDirIsFine(t *testing.T) {
 }
 
 func TestValidate_mountCoveringHome(t *testing.T) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Skip("no home directory on this machine")
-	}
+	home := withTempHome(t)
 	p := baseProfile()
 	p.Mounts = map[string]config.MountEntry{home: {Dest: home, Mode: "rw"}}
 

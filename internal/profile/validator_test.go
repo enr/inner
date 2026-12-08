@@ -224,10 +224,7 @@ func TestValidate_workdirTokenExpanded(t *testing.T) {
 }
 
 func TestValidate_tildeMountExpanded(t *testing.T) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Skip("cannot determine home dir")
-	}
+	home := withTempHome(t)
 	dest := t.TempDir()
 	p := &config.Profile{
 		Mounts: map[string]config.MountEntry{

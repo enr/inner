@@ -251,7 +251,7 @@ func (a *App) logClean(w io.Writer, olderThan int, dryRun bool) error {
 		return fmt.Errorf("reading logs dir: %w", err)
 	}
 
-	cutoff := time.Now().AddDate(0, 0, -olderThan)
+	cutoff := clock().AddDate(0, 0, -olderThan)
 	var candidates []logEntry
 	for _, l := range logs {
 		if l.ModTime.Before(cutoff) {

@@ -146,8 +146,8 @@ func TestBuild_rewrite_rejectsShellMetacharacters(t *testing.T) {
 			_, err := Builder{}.BuildWith(config.NoopConfig{
 				Rewrite: map[string]string{"docker": tc.replacement},
 			}, nil)
-			if err == nil {
-				t.Fatalf("expected error for replacement %q, got nil", tc.replacement)
+			if err == nil || !strings.Contains(err.Error(), "shell metacharacters") {
+				t.Fatalf("replacement %q: err = %v, want a shell-metacharacters error", tc.replacement, err)
 			}
 		})
 	}
@@ -166,8 +166,8 @@ func TestBuild_block_rejectsPathTraversal(t *testing.T) {
 			_, err := Builder{}.BuildWith(config.NoopConfig{
 				Block: []string{cmd},
 			}, nil)
-			if err == nil {
-				t.Fatalf("expected error for block key %q, got nil", cmd)
+			if err == nil || !strings.Contains(err.Error(), "plain filename") {
+				t.Fatalf("block key %q: err = %v, want a plain-filename error", cmd, err)
 			}
 		})
 	}
@@ -185,8 +185,8 @@ func TestBuild_rewrite_rejectsPathTraversalInKey(t *testing.T) {
 			_, err := Builder{}.BuildWith(config.NoopConfig{
 				Rewrite: map[string]string{cmd: "safe-replacement"},
 			}, nil)
-			if err == nil {
-				t.Fatalf("expected error for rewrite key %q, got nil", cmd)
+			if err == nil || !strings.Contains(err.Error(), "plain filename") {
+				t.Fatalf("rewrite key %q: err = %v, want a plain-filename error", cmd, err)
 			}
 		})
 	}
@@ -251,6 +251,9 @@ func TestBuildWith_rejectsNoopCollision(t *testing.T) {
 			if err == nil {
 				os.RemoveAll(dir)
 				t.Fatalf("expected an error when an extra shim collides with [noop] %s", name)
+			}
+			if !strings.Contains(err.Error(), "already covered by [noop]") {
+				t.Errorf("err = %v, want an already-covered-by-[noop] error", err)
 			}
 			if dir != "" {
 				t.Errorf("no shim dir should be returned on error, got %q", dir)

@@ -86,8 +86,8 @@ func TestFetchURL(t *testing.T) {
 
 	t.Run("error on empty string", func(t *testing.T) {
 		_, err := FetchURL("")
-		if err == nil {
-			t.Fatal("expected error, got nil")
+		if err == nil || !strings.Contains(err.Error(), "only https allowed") {
+			t.Fatalf("err = %v, want an only-https error", err)
 		}
 	})
 
